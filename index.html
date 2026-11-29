@@ -66,7 +66,8 @@ const db = getFirestore(initializeApp(firebaseConfig));
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const STY = ['Inconnu','Nit','Loose agressif','Loose passif','ABC'];
+const STY = ['Inconnu','Nit','Tight agressif','Loose passif','Loose agressif','ABC','Fish','Reg'];
+const MEMBRES = ['Johanna','Renaud','Mike','Miguel','Laurent','Denis','Benoit','Lilian','David','Geoffroy'];
 const DNG = ['Non évalué','Faible','Modéré','Sérieux','Redoutable','Très dangereux'];
 const KEY = 'cfepa-code';
 let pendingPhoto, code = null, teams = [], players = [], view = {t:'home'}, q = '', loaded = false, armed = null, note = '', unsubs = [], timer = null;
@@ -108,7 +109,7 @@ function renderList() {
   const el = $('#list'); if (!el) return;
   const ql = q.trim().toLowerCase();
   const ts = teams.filter(t => !ql || (t.nom || '').toLowerCase().includes(ql)).sort(byNom);
-  const ps = ql ? players.filter(p => (p.nom || '').toLowerCase().includes(ql)).sort(byNom) : [];
+  const ps = ql ? players.filter(p => ((p.nom || '') + ' ' + (p.ident || '')).toLowerCase().includes(ql)).sort(byNom) : [];
   let h = '';
   if (!loaded) h = '<p class="mut">Chargement…</p>';
   else if (!teams.length) h = '<p class="mut">Aucune équipe pour l’instant. Ajoute-les avec « Plusieurs équipes » : une par ligne.</p>';
@@ -142,23 +143,28 @@ function viewHtml() {
     const t = team(p.eq);
     const blk = (l, x) => x ? '<h3>' + l + '</h3><div class="card"><p>' + esc(x) + '</p></div>' : '';
     return '<button class="link" data-a="team" data-id="' + esc(p.eq) + '">‹ ' + esc(t ? t.nom : 'Équipe') + '</button><h2>' + esc(p.nom) + '</h2>'
+    + (p.ident ? '<p class="mut">' + esc(p.ident) + '</p>' : '')
     + (typeof p.photo === 'string' && p.photo.startsWith('data:image/') ? '<img class="portrait" alt="Photo de ' + esc(p.nom) + '" src="' + esc(p.photo) + '">' : '')
     + '<p><span class="tag">' + esc(p.style || 'Inconnu') + '</span> ' + pips(p.danger) + ' <span class="mut">' + esc(DNG[p.danger || 0]) + '</span></p>'
-    + blk('Points forts', p.forts) + blk('Faiblesses et tells', p.faibles) + blk('Notes', p.notes)
+    + '<h3>Note principale</h3><div class="card"><p>' + (p.notes ? esc(p.notes) : '<span class="mut">Pas encore de note principale. Ajoute-la avec « Modifier la fiche ».</span>') + '</p></div>'
+    + blk('Points forts', p.forts) + blk('Faiblesses et tells', p.faibles)
     + (p.maj ? '<p class="mut">Modifié le ' + new Date(p.maj).toLocaleDateString('fr-FR') + '</p>' : '')
     + '<div class="acts"><button class="btn" data-a="editplayer">Modifier la fiche</button><button class="btn sec dg" data-a="delplayer">' + (armed === 'p' + p.id ? 'Confirmer la suppression ?' : 'Supprimer') + '</button></div>';
   }
   if (v.t === 'edit') {
     const p = v.id ? player(v.id) || {} : {};
     return '<button class="link" data-a="cancel">‹ Annuler</button><h2>' + (v.id ? 'Modifier la fiche' : 'Nouveau joueur') + '</h2>'
-    + '<label for="f-nom">Nom ou pseudo</label><input id="f-nom" value="' + esc(p.nom) + '" autocomplete="off">'
+    + '<label for="f-nom">Pseudo</label><input id="f-nom" value="' + esc(p.nom) + '" autocomplete="off">'
+    + '<label for="f-ident">Nom, prénom</label><input id="f-ident" value="' + esc(p.ident) + '" autocomplete="off">'
     + '<label for="f-photo">Photo</label><div class="prev"><span id="prev">' + avatar(p, pendingPhoto) + '</span>'
     + '<div><input id="f-photo" type="file" accept="image/*" style="padding:6px"><button class="link" data-a="rmphoto">Retirer la photo</button></div></div>'
     + '<label for="f-style">Style de jeu</label><select id="f-style">' + (p.style && !STY.includes(p.style) ? STY.concat(p.style) : STY).map(s => '<option' + (p.style === s ? ' selected' : '') + '>' + s + '</option>').join('') + '</select>'
     + '<label for="f-danger">Niveau de danger</label><select id="f-danger">' + DNG.map((s, i) => '<option value="' + i + '"' + ((+p.danger || 0) === i ? ' selected' : '') + '>' + (i ? '♠'.repeat(i) + ' ' : '') + s + '</option>').join('') + '</select>'
     + '<label for="f-forts">Points forts</label><textarea id="f-forts">' + esc(p.forts) + '</textarea>'
     + '<label for="f-faibles">Faiblesses et tells</label><textarea id="f-faibles">' + esc(p.faibles) + '</textarea>'
-    + '<label for="f-notes">Notes</label><textarea id="f-notes">' + esc(p.notes) + '</textarea>'
+    + '<label for="f-notes">Note principale (visible par tous sur la fiche)</label><textarea id="f-notes">' + esc(p.notes) + '</textarea>'
+    + '<h3>Notes de chacun</h3>'
+    + MEMBRES.map((m, i) => '<label for="n-' + i + '">Note de ' + esc(m) + '</label><textarea id="n-' + i + '" data-who="' + esc(m) + '">' + esc((p.notesPar || {})[m]) + '</textarea>').join('')
     + '<div class="acts"><button class="btn" data-a="saveplayer">Enregistrer</button></div>';
   }
   if (v.t === 'teamform') {
@@ -239,7 +245,10 @@ document.addEventListener('click', async e => {
     if (a === 'saveplayer') {
       const nom = $('#f-nom').value.trim(); if (!nom) { $('#f-nom').focus(); return }
       const ref = view.id ? D('joueurs', view.id) : doc(C('joueurs'));
-      await setDoc(ref, { nom, eq: view.eq, style: $('#f-style').value, danger: +$('#f-danger').value, forts: $('#f-forts').value.trim(), faibles: $('#f-faibles').value.trim(), notes: $('#f-notes').value.trim(), maj: Date.now() }, { merge: true });
+      const orig = (view.id && player(view.id) && player(view.id).notesPar) || {};
+      const notesPar = {};
+      document.querySelectorAll('textarea[data-who]').forEach(t => { const v = t.value.trim(); if (v !== String(orig[t.dataset.who] || '').trim()) notesPar[t.dataset.who] = v });
+      await setDoc(ref, { nom, ident: $('#f-ident').value.trim(), notesPar, eq: view.eq, style: $('#f-style').value, danger: +$('#f-danger').value, forts: $('#f-forts').value.trim(), faibles: $('#f-faibles').value.trim(), notes: $('#f-notes').value.trim(), maj: Date.now() }, { merge: true });
       if (pendingPhoto !== undefined) await setDoc(ref, { photo: pendingPhoto }, { merge: true });
       go({ t: 'player', id: ref.id }); return;
     }
