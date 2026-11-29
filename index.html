@@ -135,9 +135,10 @@ const team = id => teams.find(t => t.id === id);
 const player = id => players.find(p => p.id === id);
 const err = e => { note = e && e.code === 'permission-denied' ? 'Accès refusé par la base de données : vérifie les règles Firestore.' : 'Enregistrement impossible pour le moment, réessaie.' };
 
-function prow(p) {
+function prow(p, inTeam) {
   const t = team(p.eq);
-  return '<button class="row" data-a="player" data-id="' + esc(p.id) + '"><div class="who">' + avatar(p) + '<div><b>' + esc(p.nom) + '</b><small>' + esc(t ? t.nom : '—') + ' · ' + esc(p.style || 'Inconnu') + '</small></div></div>' + pips(p.danger) + '</button>';
+  const sub = (inTeam === true ? [] : [t ? t.nom : '—']).concat(p.ident ? [p.ident] : [], [p.style || 'Inconnu']).map(esc).join(' · ');
+  return '<button class="row" data-a="player" data-id="' + esc(p.id) + '"><div class="who">' + avatar(p) + '<div><b>' + esc(p.nom) + '</b><small>' + sub + '</small></div></div>' + pips(p.danger) + '</button>';
 }
 function avatar(p, photo) {
   const src = photo !== undefined ? photo : p.photo;
@@ -167,7 +168,7 @@ function renderList() {
   if (!loaded) h = '<p class="mut">Chargement…</p>';
   else if (!teams.length) h = '<p class="mut">Aucune équipe pour l’instant. Ajoute-les avec « Plusieurs équipes » : une par ligne.</p>';
   h += ts.map(t => { const n = players.filter(p => p.eq === t.id).length; return '<button class="row" data-a="team" data-id="' + esc(t.id) + '"><div class="who">' + avatar(t) + '<div><b>' + esc(t.nom) + '</b><small>' + n + ' joueur' + (n > 1 ? 's' : '') + '</small></div></div><span>›</span></button>' }).join('');
-  if (ps.length) h += '<h3>Joueurs trouvés</h3>' + ps.map(prow).join('');
+  if (ps.length) h += '<h3>Joueurs trouvés</h3>' + ps.map(p => prow(p)).join('');
   el.innerHTML = h;
 }
 
@@ -189,7 +190,7 @@ function viewHtml() {
     const pl = players.filter(p => p.eq === t.id).sort(byNom);
     return '<button class="link" data-a="home">‹ Toutes les équipes</button><div class="who" style="margin:10px 0 4px;gap:14px">' + (typeof t.photo === 'string' && t.photo.startsWith('data:image/') ? '<img class="av" style="width:64px;height:64px" alt="Photo de ' + esc(t.nom) + '" src="' + esc(t.photo) + '">' : '') + '<h2 style="margin:0">' + esc(t.nom) + '</h2></div>'
     + '<div class="acts"><button class="btn" data-a="newplayer">+ Joueur</button><button class="btn sec" data-a="editteam">Modifier</button><button class="btn sec dg" data-a="delteam">' + (armed === 't' + t.id ? 'Confirmer la suppression ?' : 'Supprimer') + '</button></div>'
-    + (pl.length ? pl.map(prow).join('') : '<p class="mut">Aucun joueur dans cette équipe. Ajoute le premier avec « + Joueur ».</p>');
+    + (pl.length ? pl.map(p => prow(p, true)).join('') : '<p class="mut">Aucun joueur dans cette équipe. Ajoute le premier avec « + Joueur ».</p>');
   }
   if (v.t === 'player') {
     const p = player(v.id); if (!p) return '<button class="link" data-a="home">‹ Retour</button><p class="mut">Ce joueur n’existe plus.</p>';
