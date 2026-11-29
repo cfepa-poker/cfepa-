@@ -3,19 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#14284b">
+<meta name="theme-color" content="#12402f">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="CFEPA">
 <title>CFEPA – Dossiers adversaires</title>
 <style>
-:root{--bg:#eef2ef;--card:#fff;--tx:#14201b;--mut:#5d6b64;--felt:#14284b;--ft:#f3f7f4;--bd:#d3ddd7;--red:#b3261e;--sel:#dcebe3;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1713;--card:#18231e;--tx:#e8f0ec;--mut:#9bada4;--felt:#0c1a33;--ft:#e8f0ec;--bd:#2b3b33;--red:#ff8a80;--sel:#24382f;color-scheme:dark}}
-:root[data-theme="dark"]{--bg:#0f1713;--card:#18231e;--tx:#e8f0ec;--mut:#9bada4;--felt:#0c1a33;--ft:#e8f0ec;--bd:#2b3b33;--red:#ff8a80;--sel:#24382f;color-scheme:dark}
+:root{--bg:#eef2ef;--card:#fff;--tx:#14201b;--mut:#5d6b64;--felt:#12402f;--ft:#f3f7f4;--bd:#d3ddd7;--red:#b3261e;--sel:#dcebe3;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1713;--card:#18231e;--tx:#e8f0ec;--mut:#9bada4;--felt:#0b2a1f;--ft:#e8f0ec;--bd:#2b3b33;--red:#ff8a80;--sel:#24382f;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1713;--card:#18231e;--tx:#e8f0ec;--mut:#9bada4;--felt:#0b2a1f;--ft:#e8f0ec;--bd:#2b3b33;--red:#ff8a80;--sel:#24382f;color-scheme:dark}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 header{background:var(--felt);color:var(--ft);padding:18px 16px 16px}
-header h1{margin:0;font:700 22px/1.2 Georgia,"Times New Roman",serif;letter-spacing:.01em;color:#d4af37}
+header h1{margin:0;font:700 22px/1.2 Georgia,"Times New Roman",serif;letter-spacing:.01em}
 header p{margin:4px 0 0;font-size:13px;opacity:.8}
 main{max-width:640px;margin:0 auto;padding:14px 14px 40px}
 h2{font:700 24px/1.2 Georgia,serif;margin:10px 0 2px}
@@ -78,41 +78,46 @@ const db = getFirestore(initializeApp(firebaseConfig));
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const STY = ['Inconnu','Nit','Tight agressif','Loose passif','Loose agressif','ABC','Fish','Reg'];
-const MEMBRES = ['Johanna','Renaud','Mike','Miguel','Laurent','Denis','Benoit','Lilian','David','Geoffroy'];
+const NOTES = [['matin','Note du matin'],['apresmidi','Note de l’après-midi']];
 const DNG = ['Non évalué','Faible','Modéré','Sérieux','Redoutable','Très dangereux'];
-const SAIS = [['2022','2022/2023'],['2023','2023/2024'],['2024','2024/2025'],['2025','2025/2026'],['2026','2026/2027']];
+// Chaque saison peut avoir son propre barème (places 1, 2, 3...). Les saisons sans barème se saisissent à la main.
+// Pour une nouvelle saison, ajouter une ligne avec son barème : les autres saisons ne changent pas.
+const SAIS = [['2022','2022/2023',null],['2023','2023/2024',null],['2024','2024/2025',null],['2025','2025/2026',null],['2026','2026/2027',[17,13,9,4,3,2,1]]];
 const num = s => { const n = parseFloat(String(s == null ? '' : s).replace(',', '.')); return isNaN(n) ? null : n };
-const BAREME = [17, 13, 9, 4, 3, 2, 1];
-const bar = pl => BAREME[Math.round(pl) - 1] || 0;
+const bar = (pl, b) => (b || [])[Math.round(pl) - 1] || 0;
+const baremeTxt = b => b.map((v, i) => (i ? (i + 1) + 'e' : '1er') + ' ' + v).join(', ');
 const f1 = n => n == null ? '–' : n.toFixed(1).replace('.', ',');
-function resRow(r) {
+function resRow(r, b) {
   r = r || {};
-  const ms = (r.m || []).map(num).filter(x => x != null);
+  const ms = b ? (r.m || []).map(num).filter(x => x != null) : [];
   let place = num(r.place), joues = num(r.joues);
   let pts = num(r.pts);
-  if (ms.length) { place = ms.reduce((a, b) => a + b, 0) / ms.length; joues = ms.length; pts = ms.reduce((a, b) => a + bar(b), 0) / ms.length }
+  if (ms.length) { place = ms.reduce((a, b) => a + b, 0) / ms.length; joues = ms.length; pts = ms.reduce((a, v) => a + bar(v, b), 0) / ms.length }
   return { place, pts, joues, eq: num(r.eq), m: r.m || [] };
 }
 function resHtml(p) {
-  const rows = SAIS.map(([k, l]) => ({ k, l, r: resRow((p.res || {})[k]) }));
+  const rows = SAIS.map(([k, l, b]) => ({ k, l, b, r: resRow((p.res || {})[k], b) }));
   if (!rows.some(x => x.r.place != null || x.r.pts != null || x.r.joues != null)) return '<h3>Résultats</h3><div class="card"><p><span class="mut">Pas encore de résultats. Ajoute-les avec « Modifier la fiche ».</span></p></div>';
   const wavg = f => { let s = 0, w = 0; rows.forEach(x => { const v = x.r[f]; if (v != null) { const j = x.r.joues > 0 ? x.r.joues : 1; s += v * j; w += j } }); return w ? s / w : null };
   const tj = rows.reduce((a, x) => a + (x.r.joues || 0), 0);
-  const ms = ((p.res || {})['2026'] || {}).m || [];
-  const mline = ms.map((v, i) => String(v || '').trim() ? 'M' + (i + 1) + ' : ' + esc(String(v).trim()) + (num(v) != null ? ' (' + bar(num(v)) + ' pts)' : '') : '').filter(Boolean).join(' · ');
+  const mlines = SAIS.filter(x => x[2]).map(([k, l, b]) => {
+    const ms = ((p.res || {})[k] || {}).m || [];
+    const t = ms.map((v, i) => String(v || '').trim() ? 'M' + (i + 1) + ' : ' + esc(String(v).trim()) + (num(v) != null ? ' (' + bar(num(v), b) + ' pts)' : '') : '').filter(Boolean).join(' · ');
+    return t ? '<p class="mut">Manches ' + l + ' (place) : ' + t + '</p>' : '';
+  }).join('');
   return '<h3>Résultats</h3><div class="rtw"><table class="rt"><thead><tr><th>Saison</th><th>Place</th><th>Pts</th><th>Joués</th></tr></thead><tbody>'
     + rows.map(x => '<tr><td>' + x.l + (x.r.eq ? ' <small>(' + x.r.eq + ' éq.)</small>' : '') + '</td><td>' + f1(x.r.place) + '</td><td>' + f1(x.r.pts) + '</td><td>' + (x.r.joues == null ? '–' : x.r.joues) + '</td></tr>').join('')
     + '</tbody><tfoot><tr><td>Moyenne</td><td>' + f1(wavg('place')) + '</td><td>' + f1(wavg('pts')) + '</td><td>' + tj + '</td></tr></tfoot></table></div>'
-    + (mline ? '<p class="mut">Manches 2026/2027 (place) : ' + mline + '</p>' : '');
+    + mlines;
 }
 function resForm(p) {
   const R = p.res || {};
   const inp = (k, f, lab, v) => '<div><label>' + lab + '</label><input inputmode="decimal" autocomplete="off" data-rs="' + k + '" data-rf="' + f + '" value="' + esc(v) + '"></div>';
   return '<h3>Résultats par saison</h3><p class="mut">Place et points : moyennes de la saison (virgule ou point). Joués : nombre de manches jouées.</p>'
-    + SAIS.map(([k, l]) => { const r = R[k] || {};
+    + SAIS.map(([k, l, b]) => { const r = R[k] || {};
       return '<label>' + l + '</label><div class="rg">' + inp(k, 'place', 'Place', r.place) + inp(k, 'pts', 'Pts', r.pts) + inp(k, 'joues', 'Joués', r.joues) + inp(k, 'eq', 'Équipes', r.eq) + '</div>'
-      + (k === '2026' ? '<p class="mut" style="margin:8px 0 4px">Place par manche (1 à 7). Si remplie, Place, Pts et Joués se calculent tout seuls (barème : 1er 17, 2e 13, 3e 9, 4e 4, 5e 3, 6e 2, 7e 1)</p><div class="rg m">'
-        + Array.from({ length: 10 }, (_, i) => '<div><label>M' + (i + 1) + '</label><input inputmode="decimal" autocomplete="off" data-rm="' + i + '" value="' + esc((r.m || [])[i]) + '"></div>').join('') + '</div>' : '');
+      + (b ? '<p class="mut" style="margin:8px 0 4px">Place par manche. Si remplie, Place, Pts et Joués se calculent tout seuls (barème ' + l + ' : ' + baremeTxt(b) + ')</p><div class="rg m">'
+        + Array.from({ length: 10 }, (_, i) => '<div><label>M' + (i + 1) + '</label><input inputmode="decimal" autocomplete="off" data-rsm="' + k + '" data-rm="' + i + '" value="' + esc((r.m || [])[i]) + '"></div>').join('') + '</div>' : '');
     }).join('');
 }
 const KEY = 'cfepa-code';
@@ -212,8 +217,7 @@ function viewHtml() {
     + '<label for="f-faibles">Faiblesses et tells</label><textarea id="f-faibles">' + esc(p.faibles) + '</textarea>'
     + '<label for="f-notes">Note principale (visible par tous sur la fiche)</label><textarea id="f-notes">' + esc(p.notes) + '</textarea>'
     + resForm(p)
-    + '<h3>Notes de chacun</h3>'
-    + MEMBRES.map((m, i) => '<label for="n-' + i + '">Note de ' + esc(m) + '</label><textarea id="n-' + i + '" data-who="' + esc(m) + '">' + esc((p.notesPar || {})[m]) + '</textarea>').join('')
+    + NOTES.map(([k, l], i) => '<label for="n-' + i + '">' + l + '</label><textarea id="n-' + i + '" data-who="' + k + '">' + esc((p.notesPar || {})[k]) + '</textarea>').join('')
     + '<div class="acts"><button class="btn" data-a="saveplayer">Enregistrer</button></div>';
   }
   if (v.t === 'teamform') {
@@ -298,10 +302,10 @@ document.addEventListener('click', async e => {
       const notesPar = {};
       document.querySelectorAll('textarea[data-who]').forEach(t => { const v = t.value.trim(); if (v !== String(orig[t.dataset.who] || '').trim()) notesPar[t.dataset.who] = v });
       const res = {};
-      SAIS.forEach(([k]) => {
+      SAIS.forEach(([k, l, b]) => {
         const o = {};
         ['place', 'pts', 'joues', 'eq'].forEach(f => { o[f] = (document.querySelector('[data-rs="' + k + '"][data-rf="' + f + '"]').value || '').trim() });
-        if (k === '2026') o.m = Array.from({ length: 10 }, (_, i) => (document.querySelector('[data-rm="' + i + '"]').value || '').trim());
+        if (b) o.m = Array.from({ length: 10 }, (_, i) => (document.querySelector('[data-rsm="' + k + '"][data-rm="' + i + '"]').value || '').trim());
         res[k] = o;
       });
       await setDoc(ref, { nom, ident: $('#f-ident').value.trim(), notesPar, res, eq: view.eq, style: $('#f-style').value, danger: +$('#f-danger').value, forts: $('#f-forts').value.trim(), faibles: $('#f-faibles').value.trim(), notes: $('#f-notes').value.trim(), maj: Date.now() }, { merge: true });
