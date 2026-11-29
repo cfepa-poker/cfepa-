@@ -122,13 +122,16 @@ function resForm(p) {
     }).join('');
 }
 const KEY = 'cfepa-code';
+// MDP : le mot de passe, modifiable librement.
+// ESPACE : le dossier où sont rangées les fiches dans la base. NE PAS LE CHANGER, sinon les fiches semblent disparaître.
 const MDP = 'cfepa2000';
+const ESPACE = 'cfepa2000';
 let pendingPhoto, code = null, teams = [], players = [], view = {t:'home'}, q = '', loaded = false, armed = null, note = '', unsubs = [], timer = null;
 
 try { code = localStorage.getItem(KEY) } catch (e) {}
 
-const C = n => collection(db, 'teams', code, n);
-const D = (n, id) => doc(db, 'teams', code, n, id);
+const C = n => collection(db, 'teams', ESPACE, n);
+const D = (n, id) => doc(db, 'teams', ESPACE, n, id);
 const byNom = (a, b) => (a.nom || '').localeCompare(b.nom || '', 'fr');
 const pips = n => { n = +n || 0; return '<span class="pips" title="' + esc(DNG[n] || '') + '">' + '♠'.repeat(n) + '<i>' + '♠'.repeat(5 - n) + '</i></span>' };
 const team = id => teams.find(t => t.id === id);
