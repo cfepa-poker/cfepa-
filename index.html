@@ -70,6 +70,7 @@ const STY = ['Inconnu','Nit','Tight agressif','Loose passif','Loose agressif','A
 const MEMBRES = ['Johanna','Renaud','Mike','Miguel','Laurent','Denis','Benoit','Lilian','David','Geoffroy'];
 const DNG = ['Non évalué','Faible','Modéré','Sérieux','Redoutable','Très dangereux'];
 const KEY = 'cfepa-code';
+const MDP = 'cfepa2000';
 let pendingPhoto, code = null, teams = [], players = [], view = {t:'home'}, q = '', loaded = false, armed = null, note = '', unsubs = [], timer = null;
 
 try { code = localStorage.getItem(KEY) } catch (e) {}
@@ -121,15 +122,15 @@ function renderList() {
 function viewHtml() {
   const v = view;
   if (v.t === 'code') {
-    return '<h2>Code d’équipe</h2><p class="mut">Saisis le code secret de l’équipe. Il donne accès aux fiches : ne le partage qu’avec vos 9 joueurs.</p>'
-    + '<label for="f-code">Code</label><input id="f-code" autocomplete="off" autocapitalize="none" value="' + esc(code || '') + '">'
+    return '<h2>Mot de passe</h2><p class="mut">Saisis le mot de passe de l’équipe pour accéder aux fiches.</p>'
+    + '<label for="f-code">Mot de passe</label><input id="f-code" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" value="">'
     + '<div class="acts"><button class="btn" data-a="savecode">Entrer</button></div>';
   }
   if (v.t === 'home') {
     return '<input id="q" type="search" placeholder="Chercher une équipe ou un joueur" value="' + esc(q) + '">'
     + '<div class="acts"><button class="btn" data-a="newteam">+ Équipe</button><button class="btn sec" data-a="bulk">+ Plusieurs équipes</button></div>'
     + '<div id="list"></div>'
-    + '<p><button class="link" data-a="changecode">Changer de code d’équipe</button></p>';
+    + '';
   }
   if (v.t === 'team') {
     const t = team(v.id); if (!t) return '<button class="link" data-a="home">‹ Retour</button><p class="mut">Cette équipe n’existe plus.</p>';
@@ -216,7 +217,7 @@ document.addEventListener('click', async e => {
   const a = b.dataset.a, id = b.dataset.id;
   if (a === 'savecode') {
     const c = $('#f-code').value.trim();
-    if (!/^[A-Za-z0-9_-]{8,60}$/.test(c)) { note = 'Le code doit faire au moins 8 caractères : lettres, chiffres, - ou _.'; render(); return }
+    if (c !== MDP) { note = 'Mot de passe incorrect'; render(); return }
     code = c; try { localStorage.setItem(KEY, c) } catch (x) {}
     note = ''; listen(); go({ t: 'home' }); return;
   }
@@ -268,7 +269,7 @@ document.addEventListener('click', async e => {
   } catch (x) { err(x); render() }
 });
 
-if (code && /^[A-Za-z0-9_-]{8,60}$/.test(code)) { listen(); render() }
+if (code === MDP) { listen(); render() }
 else { view = { t: 'code' }; render() }
 </script>
 </body>
