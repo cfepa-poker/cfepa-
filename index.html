@@ -116,8 +116,8 @@ function resForm(p) {
   const inp = (k, f, lab, v) => '<div><label>' + lab + '</label><input inputmode="decimal" autocomplete="off" data-rs="' + k + '" data-rf="' + f + '" value="' + esc(v) + '"></div>';
   return '<h3>Résultats par saison</h3><p class="mut">Place et points : moyennes de la saison (virgule ou point). Joués : nombre de manches jouées.</p>'
     + SAIS.map(([k, l, b]) => { const r = R[k] || {};
-      return '<label>' + l + '</label><div class="rg">' + inp(k, 'place', 'Place', r.place) + inp(k, 'pts', 'Pts', r.pts) + inp(k, 'joues', 'Joués', r.joues) + '</div>'
-      + (b ? '<p class="mut" style="margin:8px 0 4px">Place par manche. Si remplie, Place, Pts et Joués se calculent tout seuls (barème ' + l + ' : ' + baremeTxt(b) + ')</p><div class="rg m">'
+      return '<label>' + l + '</label>' + (b ? '' : '<div class="rg">' + inp(k, 'place', 'Place', r.place) + inp(k, 'pts', 'Pts', r.pts) + inp(k, 'joues', 'Joués', r.joues) + '</div>')
+      + (b ? '<p class="mut" style="margin:8px 0 4px">Place de chaque manche (barème ' + l + ' : ' + baremeTxt(b) + '). Place, Pts et Joués se calculent tout seuls.</p><div class="rg m">'
         + Array.from({ length: 10 }, (_, i) => '<div><label>M' + (i + 1) + '</label><input inputmode="decimal" autocomplete="off" data-rsm="' + k + '" data-rm="' + i + '" value="' + esc((r.m || [])[i]) + '"></div>').join('') + '</div>' : '');
     }).join('');
 }
@@ -308,7 +308,7 @@ document.addEventListener('click', async e => {
       const res = {};
       SAIS.forEach(([k, l, b]) => {
         const o = {};
-        ['place', 'pts', 'joues'].forEach(f => { o[f] = (document.querySelector('[data-rs="' + k + '"][data-rf="' + f + '"]').value || '').trim() });
+        ['place', 'pts', 'joues'].forEach(f => { const el = document.querySelector('[data-rs="' + k + '"][data-rf="' + f + '"]'); o[f] = el ? (el.value || '').trim() : '' });
         if (b) o.m = Array.from({ length: 10 }, (_, i) => (document.querySelector('[data-rsm="' + k + '"][data-rm="' + i + '"]').value || '').trim());
         res[k] = o;
       });
