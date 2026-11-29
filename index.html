@@ -42,6 +42,17 @@ label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px}
 .portrait{width:100%;max-width:240px;aspect-ratio:1;object-fit:cover;border-radius:12px;display:block;margin:10px 0}
 .prev{display:flex;align-items:center;gap:12px;margin:6px 0}
 .prev .av{width:72px;height:72px}
+.rtw{overflow-x:auto;margin:6px 0}
+.rt{width:100%;border-collapse:collapse;font-size:14px;background:var(--card)}
+.rt th,.rt td{border:1px solid var(--bd);padding:7px 8px;text-align:center}
+.rt th{background:var(--sel);font-weight:600}
+.rt td:first-child,.rt th:first-child{text-align:left;white-space:nowrap}
+.rt small{color:var(--mut)}
+.rt tfoot td{font-weight:700;background:var(--sel)}
+.rg{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.rg.m{grid-template-columns:repeat(5,1fr)}
+.rg label{margin:0 0 2px;font-size:12px;color:var(--mut)}
+.rg input{padding:8px 6px;text-align:center}
 .note{background:var(--sel);border-radius:8px;padding:10px 12px;font-size:14px;margin:0 0 10px}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--felt);outline-offset:2px}
 @media (prefers-color-scheme:dark){button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline-color:var(--ft)}}
@@ -69,6 +80,41 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp
 const STY = ['Inconnu','Nit','Tight agressif','Loose passif','Loose agressif','ABC','Fish','Reg'];
 const MEMBRES = ['Johanna','Renaud','Mike','Miguel','Laurent','Denis','Benoit','Lilian','David','Geoffroy'];
 const DNG = ['Non évalué','Faible','Modéré','Sérieux','Redoutable','Très dangereux'];
+const SAIS = [['2022','2022/2023'],['2023','2023/2024'],['2024','2024/2025'],['2025','2025/2026'],['2026','2026/2027']];
+const num = s => { const n = parseFloat(String(s == null ? '' : s).replace(',', '.')); return isNaN(n) ? null : n };
+const BAREME = [17, 13, 9, 4, 3, 2, 1];
+const bar = pl => BAREME[Math.round(pl) - 1] || 0;
+const f1 = n => n == null ? '–' : n.toFixed(1).replace('.', ',');
+function resRow(r) {
+  r = r || {};
+  const ms = (r.m || []).map(num).filter(x => x != null);
+  let place = num(r.place), joues = num(r.joues);
+  let pts = num(r.pts);
+  if (ms.length) { place = ms.reduce((a, b) => a + b, 0) / ms.length; joues = ms.length; pts = ms.reduce((a, b) => a + bar(b), 0) / ms.length }
+  return { place, pts, joues, eq: num(r.eq), m: r.m || [] };
+}
+function resHtml(p) {
+  const rows = SAIS.map(([k, l]) => ({ k, l, r: resRow((p.res || {})[k]) }));
+  if (!rows.some(x => x.r.place != null || x.r.pts != null || x.r.joues != null)) return '<h3>Résultats</h3><div class="card"><p><span class="mut">Pas encore de résultats. Ajoute-les avec « Modifier la fiche ».</span></p></div>';
+  const wavg = f => { let s = 0, w = 0; rows.forEach(x => { const v = x.r[f]; if (v != null) { const j = x.r.joues > 0 ? x.r.joues : 1; s += v * j; w += j } }); return w ? s / w : null };
+  const tj = rows.reduce((a, x) => a + (x.r.joues || 0), 0);
+  const ms = ((p.res || {})['2026'] || {}).m || [];
+  const mline = ms.map((v, i) => String(v || '').trim() ? 'M' + (i + 1) + ' : ' + esc(String(v).trim()) + (num(v) != null ? ' (' + bar(num(v)) + ' pts)' : '') : '').filter(Boolean).join(' · ');
+  return '<h3>Résultats</h3><div class="rtw"><table class="rt"><thead><tr><th>Saison</th><th>Place</th><th>Pts</th><th>Joués</th></tr></thead><tbody>'
+    + rows.map(x => '<tr><td>' + x.l + (x.r.eq ? ' <small>(' + x.r.eq + ' éq.)</small>' : '') + '</td><td>' + f1(x.r.place) + '</td><td>' + f1(x.r.pts) + '</td><td>' + (x.r.joues == null ? '–' : x.r.joues) + '</td></tr>').join('')
+    + '</tbody><tfoot><tr><td>Moyenne</td><td>' + f1(wavg('place')) + '</td><td>' + f1(wavg('pts')) + '</td><td>' + tj + '</td></tr></tfoot></table></div>'
+    + (mline ? '<p class="mut">Manches 2026/2027 (place) : ' + mline + '</p>' : '');
+}
+function resForm(p) {
+  const R = p.res || {};
+  const inp = (k, f, lab, v) => '<div><label>' + lab + '</label><input inputmode="decimal" autocomplete="off" data-rs="' + k + '" data-rf="' + f + '" value="' + esc(v) + '"></div>';
+  return '<h3>Résultats par saison</h3><p class="mut">Place et points : moyennes de la saison (virgule ou point). Joués : nombre de manches jouées.</p>'
+    + SAIS.map(([k, l]) => { const r = R[k] || {};
+      return '<label>' + l + '</label><div class="rg">' + inp(k, 'place', 'Place', r.place) + inp(k, 'pts', 'Pts', r.pts) + inp(k, 'joues', 'Joués', r.joues) + inp(k, 'eq', 'Équipes', r.eq) + '</div>'
+      + (k === '2026' ? '<p class="mut" style="margin:8px 0 4px">Place par manche (1 à 7). Si remplie, Place, Pts et Joués se calculent tout seuls (barème : 1er 17, 2e 13, 3e 9, 4e 4, 5e 3, 6e 2, 7e 1)</p><div class="rg m">'
+        + Array.from({ length: 10 }, (_, i) => '<div><label>M' + (i + 1) + '</label><input inputmode="decimal" autocomplete="off" data-rm="' + i + '" value="' + esc((r.m || [])[i]) + '"></div>').join('') + '</div>' : '');
+    }).join('');
+}
 const KEY = 'cfepa-code';
 const MDP = 'cfepa2000';
 let pendingPhoto, code = null, teams = [], players = [], view = {t:'home'}, q = '', loaded = false, armed = null, note = '', unsubs = [], timer = null;
@@ -148,6 +194,7 @@ function viewHtml() {
     + (typeof p.photo === 'string' && p.photo.startsWith('data:image/') ? '<img class="portrait" alt="Photo de ' + esc(p.nom) + '" src="' + esc(p.photo) + '">' : '')
     + '<p><span class="tag">' + esc(p.style || 'Inconnu') + '</span> ' + pips(p.danger) + ' <span class="mut">' + esc(DNG[p.danger || 0]) + '</span></p>'
     + '<h3>Note principale</h3><div class="card"><p>' + (p.notes ? esc(p.notes) : '<span class="mut">Pas encore de note principale. Ajoute-la avec « Modifier la fiche ».</span>') + '</p></div>'
+    + resHtml(p)
     + blk('Points forts', p.forts) + blk('Faiblesses et tells', p.faibles)
     + (p.maj ? '<p class="mut">Modifié le ' + new Date(p.maj).toLocaleDateString('fr-FR') + '</p>' : '')
     + '<div class="acts"><button class="btn" data-a="editplayer">Modifier la fiche</button><button class="btn sec dg" data-a="delplayer">' + (armed === 'p' + p.id ? 'Confirmer la suppression ?' : 'Supprimer') + '</button></div>';
@@ -164,6 +211,7 @@ function viewHtml() {
     + '<label for="f-forts">Points forts</label><textarea id="f-forts">' + esc(p.forts) + '</textarea>'
     + '<label for="f-faibles">Faiblesses et tells</label><textarea id="f-faibles">' + esc(p.faibles) + '</textarea>'
     + '<label for="f-notes">Note principale (visible par tous sur la fiche)</label><textarea id="f-notes">' + esc(p.notes) + '</textarea>'
+    + resForm(p)
     + '<h3>Notes de chacun</h3>'
     + MEMBRES.map((m, i) => '<label for="n-' + i + '">Note de ' + esc(m) + '</label><textarea id="n-' + i + '" data-who="' + esc(m) + '">' + esc((p.notesPar || {})[m]) + '</textarea>').join('')
     + '<div class="acts"><button class="btn" data-a="saveplayer">Enregistrer</button></div>';
@@ -249,7 +297,14 @@ document.addEventListener('click', async e => {
       const orig = (view.id && player(view.id) && player(view.id).notesPar) || {};
       const notesPar = {};
       document.querySelectorAll('textarea[data-who]').forEach(t => { const v = t.value.trim(); if (v !== String(orig[t.dataset.who] || '').trim()) notesPar[t.dataset.who] = v });
-      await setDoc(ref, { nom, ident: $('#f-ident').value.trim(), notesPar, eq: view.eq, style: $('#f-style').value, danger: +$('#f-danger').value, forts: $('#f-forts').value.trim(), faibles: $('#f-faibles').value.trim(), notes: $('#f-notes').value.trim(), maj: Date.now() }, { merge: true });
+      const res = {};
+      SAIS.forEach(([k]) => {
+        const o = {};
+        ['place', 'pts', 'joues', 'eq'].forEach(f => { o[f] = (document.querySelector('[data-rs="' + k + '"][data-rf="' + f + '"]').value || '').trim() });
+        if (k === '2026') o.m = Array.from({ length: 10 }, (_, i) => (document.querySelector('[data-rm="' + i + '"]').value || '').trim());
+        res[k] = o;
+      });
+      await setDoc(ref, { nom, ident: $('#f-ident').value.trim(), notesPar, res, eq: view.eq, style: $('#f-style').value, danger: +$('#f-danger').value, forts: $('#f-forts').value.trim(), faibles: $('#f-faibles').value.trim(), notes: $('#f-notes').value.trim(), maj: Date.now() }, { merge: true });
       if (pendingPhoto !== undefined) await setDoc(ref, { photo: pendingPhoto }, { merge: true });
       go({ t: 'player', id: ref.id }); return;
     }
