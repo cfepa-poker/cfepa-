@@ -88,7 +88,8 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const STY = ['Inconnu','Nit','Tight agressif','Loose passif','Loose agressif','ABC','Fish','Reg'];
 const NOTES = [['matin','Note du matin'],['apresmidi','Note de l’après-midi']];
-const DNG = ['Non évalué','Faible','Modéré','Sérieux','Redoutable','Très dangereux'];
+const DNG = ['Non évalué','Faible','Modéré','Sérieux','Redoutable'];
+const MAXN = DNG.length - 1;
 // Chaque saison peut avoir son propre barème (places 1, 2, 3...). Les saisons sans barème se saisissent à la main.
 // Pour une nouvelle saison, ajouter une ligne avec son barème : les autres saisons ne changent pas.
 const SAIS = [['2022','2022/2023',null],['2023','2023/2024',null],['2024','2024/2025',null],['2025','2025/2026',null],['2026','2026/2027',[17,13,9,4,3,2,1]]];
@@ -141,7 +142,7 @@ try { code = localStorage.getItem(KEY) } catch (e) {}
 const C = n => collection(db, 'teams', ESPACE, n);
 const D = (n, id) => doc(db, 'teams', ESPACE, n, id);
 const byNom = (a, b) => (a.nom || '').localeCompare(b.nom || '', 'fr');
-const pips = n => { n = +n || 0; return '<span class="pips" title="' + esc(DNG[n] || '') + '">' + '♠'.repeat(n) + '<i>' + '♠'.repeat(5 - n) + '</i></span>' };
+const pips = n => { n = Math.min(+n || 0, MAXN); return '<span class="pips" title="' + esc(DNG[n] || '') + '">' + '♠'.repeat(n) + '<i>' + '♠'.repeat(MAXN - n) + '</i></span>' };
 const team = id => teams.find(t => t.id === id);
 const player = id => players.find(p => p.id === id);
 const tbl = id => tables.find(t => t.id === id);
@@ -247,7 +248,7 @@ function viewHtml() {
     + (p.ident ? '<p class="mut">' + esc(p.ident) + '</p>' : '')
     + (p.ancien ? '<p class="mut">Ancien pseudo : ' + esc(p.ancien) + '</p>' : '')
     + (typeof p.photo === 'string' && p.photo.startsWith('data:image/') ? '<img class="portrait" alt="Photo de ' + esc(p.nom) + '" src="' + esc(p.photo) + '">' : '')
-    + '<p><span class="tag">' + esc(p.style || 'Inconnu') + '</span> ' + pips(p.danger) + ' <span class="mut">' + esc(DNG[p.danger || 0]) + '</span></p>'
+    + '<p><span class="tag">' + esc(p.style || 'Inconnu') + '</span> ' + pips(p.danger) + ' <span class="mut">' + esc(DNG[Math.min(+p.danger || 0, MAXN)]) + '</span></p>'
     + '<h3>Note principale</h3><div class="card"><p>' + (p.notes ? esc(p.notes) : '<span class="mut">Pas encore de note principale. Ajoute-la avec « Modifier la fiche ».</span>') + '</p></div>'
     + resHtml(p)
     + blk('Points forts', p.forts) + blk('Faiblesses et tells', p.faibles)
@@ -263,7 +264,7 @@ function viewHtml() {
     + '<label for="f-photo">Photo</label><div class="prev"><span id="prev">' + avatar(p, pendingPhoto) + '</span>'
     + '<div><input id="f-photo" type="file" accept="image/*" style="padding:6px"><button class="link" data-a="rmphoto">Retirer la photo</button></div></div>'
     + '<label for="f-style">Style de jeu</label><select id="f-style">' + (p.style && !STY.includes(p.style) ? STY.concat(p.style) : STY).map(s => '<option' + (p.style === s ? ' selected' : '') + '>' + s + '</option>').join('') + '</select>'
-    + '<label for="f-danger">Niveau de danger</label><select id="f-danger">' + DNG.map((s, i) => '<option value="' + i + '"' + ((+p.danger || 0) === i ? ' selected' : '') + '>' + (i ? '♠'.repeat(i) + ' ' : '') + s + '</option>').join('') + '</select>'
+    + '<label for="f-danger">Niveau de jeu</label><select id="f-danger">' + DNG.map((s, i) => '<option value="' + i + '"' + (Math.min(+p.danger || 0, MAXN) === i ? ' selected' : '') + '>' + (i ? '♠'.repeat(i) + ' ' : '') + s + '</option>').join('') + '</select>'
     + '<label for="f-forts">Points forts</label><textarea id="f-forts">' + esc(p.forts) + '</textarea>'
     + '<label for="f-faibles">Faiblesses et tells</label><textarea id="f-faibles">' + esc(p.faibles) + '</textarea>'
     + '<label for="f-notes">Note principale (visible par tous sur la fiche)</label><textarea id="f-notes">' + esc(p.notes) + '</textarea>'
