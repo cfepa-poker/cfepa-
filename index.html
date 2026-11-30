@@ -54,6 +54,14 @@ label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px}
 .rg.m{grid-template-columns:repeat(5,1fr)}
 .rg label{margin:0 0 2px;font-size:12px;color:var(--mut)}
 .rg input{padding:8px 6px;text-align:center}
+.tabs{display:flex;gap:6px;margin:0 0 12px}
+.tab{flex:1;background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:10px;font:inherit;font-weight:600}
+.tab.on{background:var(--felt);color:var(--ft);border-color:var(--felt)}
+.sheet{width:100%;border-radius:10px;border:1px solid var(--bd);display:block;margin:8px 0}
+.ov{position:fixed;inset:0;background:#000;overflow:auto;z-index:10}
+.ov img{width:220%;max-width:none;display:block}
+.ov button{position:fixed;top:12px;right:12px;z-index:11}
+.qn{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:10px 14px}
 .note{background:var(--sel);border-radius:8px;padding:10px 12px;font-size:14px;margin:0 0 10px}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--felt);outline-offset:2px}
 @media (prefers-color-scheme:dark){button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline-color:var(--ft)}}
@@ -64,7 +72,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 <main id="app"></main>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
-import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+import { getFirestore, collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, arrayUnion, arrayRemove } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyCqOVNdJuML6n0r-zbVuVM7c7OWiXxo7q0",
@@ -126,7 +134,7 @@ const KEY = 'cfepa-code';
 // ESPACE : le dossier où sont rangées les fiches dans la base. NE PAS LE CHANGER, sinon les fiches semblent disparaître.
 const MDP = 'cfepa2000';
 const ESPACE = 'cfepa2000';
-let pendingPhoto, code = null, teams = [], players = [], view = {t:'home'}, q = '', loaded = false, armed = null, note = '', unsubs = [], timer = null;
+let pendingPhoto, draft = '', code = null, teams = [], players = [], tables = [], view = {t:'home'}, q = '', loaded = false, armed = null, note = '', unsubs = [], timer = null;
 
 try { code = localStorage.getItem(KEY) } catch (e) {}
 
@@ -136,6 +144,42 @@ const byNom = (a, b) => (a.nom || '').localeCompare(b.nom || '', 'fr');
 const pips = n => { n = +n || 0; return '<span class="pips" title="' + esc(DNG[n] || '') + '">' + '♠'.repeat(n) + '<i>' + '♠'.repeat(5 - n) + '</i></span>' };
 const team = id => teams.find(t => t.id === id);
 const player = id => players.find(p => p.id === id);
+const tbl = id => tables.find(t => t.id === id);
+const fdate = ms => ms ? new Date(ms).toLocaleDateString('fr-FR') + ' ' + new Date(ms).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
+const isImg = s => typeof s === 'string' && s.startsWith('data:image/');
+const tabs = a => '<div class="tabs"><button class="tab' + (a === 'home' ? ' on' : '') + '" data-a="home">Équipes</button><button class="tab' + (a === 'tables' ? ' on' : '') + '" data-a="tables">Tables</button></div>';
+function resizeBig(file) {
+  return new Promise((ok, ko) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      let S = 1600, q = 0.72, out;
+      for (let i = 0; i < 6; i++) {
+        const r = Math.min(1, S / Math.max(img.width, img.height));
+        const c = document.createElement('canvas'); c.width = Math.round(img.width * r); c.height = Math.round(img.height * r);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        out = c.toDataURL('image/jpeg', q);
+        if (out.length < 800000) break;
+        S *= 0.8; q = Math.max(0.5, q - 0.05);
+      }
+      URL.revokeObjectURL(url); ok(out);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); ko(new Error('image')) };
+    img.src = url;
+  });
+}
+function rotateData(src, dir) {
+  return new Promise((ok, ko) => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas'); c.width = img.height; c.height = img.width;
+      const x = c.getContext('2d'); x.translate(c.width / 2, c.height / 2); x.rotate(dir * Math.PI / 2);
+      x.drawImage(img, -img.width / 2, -img.height / 2);
+      ok(c.toDataURL('image/jpeg', 0.7));
+    };
+    img.onerror = () => ko(new Error('image'));
+    img.src = src;
+  });
+}
 const err = e => { note = e && e.code === 'permission-denied' ? 'Accès refusé par la base de données : vérifie les règles Firestore.' : 'Enregistrement impossible pour le moment, réessaie.' };
 
 function prow(p, inTeam) {
@@ -169,7 +213,7 @@ function renderList() {
   const ps = ql ? players.filter(p => ((p.nom || '') + ' ' + (p.ident || '') + ' ' + (p.ancien || '')).toLowerCase().includes(ql)).sort(byNom) : [];
   let h = '';
   if (!loaded) h = '<p class="mut">Chargement…</p>';
-  else if (!teams.length) h = '<p class="mut">Aucune équipe pour l’instant. Ajoute-les avec « Plusieurs équipes » : une par ligne.</p>';
+  else if (!teams.length) h = '<p class="mut">Aucune équipe pour l’instant. Ajoute la première avec « + Équipe ».</p>';
   h += ts.map(t => { const n = players.filter(p => p.eq === t.id).length; return '<button class="row" data-a="team" data-id="' + esc(t.id) + '"><div class="who">' + avatar(t) + '<div><b>' + esc(t.nom) + '</b><small>' + n + ' joueur' + (n > 1 ? 's' : '') + '</small></div></div><span>›</span></button>' }).join('');
   if (ps.length) h += '<h3>Joueurs trouvés</h3>' + ps.map(p => prow(p)).join('');
   el.innerHTML = h;
@@ -183,8 +227,8 @@ function viewHtml() {
     + '<div class="acts"><button class="btn" data-a="savecode">Entrer</button></div>';
   }
   if (v.t === 'home') {
-    return '<input id="q" type="search" placeholder="Chercher une équipe ou un joueur" value="' + esc(q) + '">'
-    + '<div class="acts"><button class="btn" data-a="newteam">+ Équipe</button><button class="btn sec" data-a="bulk">+ Plusieurs équipes</button></div>'
+    return tabs('home') + '<input id="q" type="search" placeholder="Chercher une équipe ou un joueur" value="' + esc(q) + '">'
+    + '<div class="acts"><button class="btn" data-a="newteam">+ Équipe</button></div>'
     + '<div id="list"></div>'
     + '';
   }
@@ -227,6 +271,33 @@ function viewHtml() {
     + NOTES.map(([k, l], i) => '<label for="n-' + i + '">' + l + '</label><textarea id="n-' + i + '" data-who="' + k + '">' + esc((p.notesPar || {})[k]) + '</textarea>').join('')
     + '<div class="acts"><button class="btn" data-a="saveplayer">Enregistrer</button></div>';
   }
+  if (v.t === 'tables') {
+    const ts = tables.slice().sort((a, b) => (b.date || 0) - (a.date || 0));
+    return tabs('tables') + '<div class="acts"><button class="btn" data-a="newtable">+ Feuille de table</button></div>'
+    + (ts.length ? ts.map(t => { const n = (t.notes || []).length; return '<button class="row" data-a="table" data-id="' + esc(t.id) + '"><div class="who">' + avatar({ nom: t.titre || 'T', photo: t.photo }) + '<div><b>' + esc(t.titre || 'Sans titre') + '</b><small>' + fdate(t.date) + ' · ' + n + ' note' + (n > 1 ? 's' : '') + '</small></div></div><span>›</span></button>' }).join('')
+      : '<p class="mut">Aucune feuille pour l’instant. Photographie ta feuille de table et ajoute-la avec « + Feuille de table ».</p>');
+  }
+  if (v.t === 'table') {
+    const t = tbl(v.id); if (!t) return '<button class="link" data-a="tables">‹ Retour</button><p class="mut">Cette feuille n’existe plus.</p>';
+    const ns = (t.notes || []).map((n, i) => ({ n, i })).reverse();
+    return '<button class="link" data-a="tables">‹ Toutes les feuilles</button><h2>' + esc(t.titre || 'Sans titre') + '</h2><p class="mut">' + fdate(t.date) + '</p>'
+    + (isImg(t.photo) ? '<img class="sheet" data-a="zoom" alt="Feuille de table" src="' + esc(t.photo) + '"><p class="mut">Touche la photo pour l’agrandir.</p>' : '<p class="mut">Pas de photo sur cette feuille.</p>')
+    + '<div class="acts"><button class="btn sec" data-a="rot" data-dir="-1">↺ Pivoter</button><button class="btn sec" data-a="rot" data-dir="1">Pivoter ↻</button></div>'
+    + '<h3>Notes rapides</h3><textarea id="f-qnote" style="min-height:64px" placeholder="Ex. S3 relance toujours en late position">' + esc(draft) + '</textarea>'
+    + '<div class="acts"><button class="btn" data-a="addnote">Ajouter la note</button></div>'
+    + ns.map(x => '<div class="card qn"><div><small class="mut">' + fdate(x.n.t) + '</small><p>' + esc(x.n.txt) + '</p></div><button class="link" data-a="delnote" data-i="' + x.i + '" aria-label="Supprimer la note">✕</button></div>').join('')
+    + '<div class="acts"><button class="btn sec" data-a="edittable">Modifier le titre ou la photo</button><button class="btn sec dg" data-a="deltable">' + (armed === 'x' + t.id ? 'Confirmer la suppression ?' : 'Supprimer') + '</button></div>'
+    + (v.zoom && isImg(t.photo) ? '<div class="ov"><button class="btn" data-a="unzoom">✕ Fermer</button><img alt="Feuille de table" src="' + esc(t.photo) + '"></div>' : '');
+  }
+  if (v.t === 'tableform') {
+    const t = v.id ? tbl(v.id) || {} : {};
+    const src = pendingPhoto !== undefined ? pendingPhoto : t.photo;
+    return '<button class="link" data-a="cancel">‹ Annuler</button><h2>' + (v.id ? 'Modifier la feuille' : 'Nouvelle feuille de table') + '</h2>'
+    + '<label for="f-titre">Titre</label><input id="f-titre" value="' + esc(t.titre) + '" placeholder="Ex. Manche 1 – Table 22" autocomplete="off">'
+    + '<label for="f-tphoto">Photo de la feuille</label><input id="f-tphoto" type="file" accept="image/*" style="padding:6px">'
+    + '<div id="tprev">' + (isImg(src) ? '<img class="sheet" alt="" src="' + esc(src) + '">' : '') + '</div>'
+    + '<div class="acts"><button class="btn" data-a="savetable">Enregistrer</button></div>';
+  }
   if (v.t === 'teamform') {
     const t = v.id ? team(v.id) || {} : {};
     return '<button class="link" data-a="cancel">‹ Annuler</button><h2>' + (v.id ? 'Modifier l’équipe' : 'Nouvelle équipe') + '</h2>'
@@ -249,10 +320,10 @@ function render(top) {
   if (top) window.scrollTo(0, 0);
 }
 function go(v) { view = v; armed = null; note = ''; pendingPhoto = undefined; render(true) }
-function refresh() { if (['edit', 'teamform', 'bulk', 'code'].includes(view.t)) return; render() }
+function refresh() { if (['edit', 'teamform', 'bulk', 'code', 'tableform'].includes(view.t)) return; render() }
 
 function listen() {
-  unsubs.forEach(f => f()); unsubs = []; teams = []; players = []; loaded = false;
+  unsubs.forEach(f => f()); unsubs = []; teams = []; players = []; tables = []; loaded = false;
   clearTimeout(timer);
   timer = setTimeout(() => { if (!loaded) { note = 'Données injoignables pour le moment, elles s’afficheront dès que possible.'; refresh() } }, 10000);
   const onErr = e => { loaded = true; clearTimeout(timer); note = e && e.code === 'permission-denied' ? 'Accès refusé par la base de données : vérifie les règles Firestore.' : 'Lecture des données impossible.'; refresh() };
@@ -261,17 +332,23 @@ function listen() {
     if (note.startsWith('Données injoignables')) note = '';
     refresh();
   }, onErr));
+  unsubs.push(onSnapshot(C('tables'), s => { tables = s.docs.map(d => ({ id: d.id, ...d.data() })); refresh() }, onErr));
   unsubs.push(onSnapshot(C('joueurs'), s => { players = s.docs.map(d => ({ id: d.id, ...d.data() })); refresh() }, onErr));
 }
 
 document.addEventListener('change', async e => {
+  if (e.target.id === 'f-tphoto' && e.target.files[0]) {
+    try { pendingPhoto = await resizeBig(e.target.files[0]); $('#tprev').innerHTML = '<img class="sheet" alt="" src="' + esc(pendingPhoto) + '">' }
+    catch (x) { note = 'Cette image n’a pas pu être lue, essaie une autre photo.'; render() }
+    return;
+  }
   if (e.target.id !== 'f-photo' || !e.target.files[0]) return;
   try {
     pendingPhoto = await resizePhoto(e.target.files[0]);
     $('#prev').innerHTML = avatar({ nom: $('#f-nom').value }, pendingPhoto);
   } catch (x) { note = 'Cette image n’a pas pu être lue, essaie une autre photo.'; render() }
 });
-document.addEventListener('input', e => { if (e.target.id === 'q') { q = e.target.value; renderList() } });
+document.addEventListener('input', e => { if (e.target.id === 'q') { q = e.target.value; renderList() } if (e.target.id === 'f-qnote') draft = e.target.value });
 
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-a]'); if (!b) return;
@@ -284,6 +361,13 @@ document.addEventListener('click', async e => {
   }
   if (a === 'rmphoto') { pendingPhoto = ''; $('#prev').innerHTML = avatar({ nom: $('#f-nom').value }, ''); $('#f-photo').value = ''; return }
   if (a === 'changecode') { go({ t: 'code' }); return }
+  if (a === 'cancel' && view.t === 'tableform') { go(view.id ? { t: 'table', id: view.id } : { t: 'tables' }); return }
+  if (a === 'tables') { go({ t: 'tables' }); return }
+  if (a === 'table') { draft = ''; go({ t: 'table', id }); return }
+  if (a === 'newtable') { go({ t: 'tableform' }); return }
+  if (a === 'edittable') { go({ t: 'tableform', id: view.id }); return }
+  if (a === 'zoom') { view = Object.assign({}, view, { zoom: true }); render(); return }
+  if (a === 'unzoom') { view = Object.assign({}, view, { zoom: false }); render(); return }
   if (a === 'home' || a === 'cancel') { go(view.t === 'edit' && view.id ? { t: 'player', id: view.id } : view.t === 'edit' ? { t: 'team', id: view.eq } : { t: 'home' }); return }
   if (a === 'team') { go({ t: 'team', id }); return }
   if (a === 'player') { go({ t: 'player', id }); return }
@@ -293,6 +377,34 @@ document.addEventListener('click', async e => {
   if (a === 'newplayer') { go({ t: 'edit', eq: view.id }); return }
   if (a === 'editplayer') { const p = player(view.id); go({ t: 'edit', id: p.id, eq: p.eq }); return }
   try {
+    if (a === 'savetable') {
+      const titre = $('#f-titre').value.trim();
+      const ref = view.id ? D('tables', view.id) : doc(C('tables'));
+      const data = { titre }; if (!view.id) data.date = Date.now();
+      await setDoc(ref, data, { merge: true });
+      if (pendingPhoto !== undefined) await setDoc(ref, { photo: pendingPhoto }, { merge: true });
+      draft = ''; go({ t: 'table', id: ref.id }); return;
+    }
+    if (a === 'addnote') {
+      const txt = $('#f-qnote').value.trim(); if (!txt) { $('#f-qnote').focus(); return }
+      draft = '';
+      await updateDoc(D('tables', view.id), { notes: arrayUnion({ t: Date.now(), txt }) });
+      render(); return;
+    }
+    if (a === 'delnote') {
+      const t = tbl(view.id), n = t && (t.notes || [])[+b.dataset.i];
+      if (n) await updateDoc(D('tables', view.id), { notes: arrayRemove(n) });
+      return;
+    }
+    if (a === 'rot') {
+      const t = tbl(view.id); if (!t || !isImg(t.photo)) return;
+      const r = await rotateData(t.photo, +b.dataset.dir);
+      await setDoc(D('tables', t.id), { photo: r }, { merge: true }); return;
+    }
+    if (a === 'deltable') {
+      if (armed !== 'x' + view.id) { armed = 'x' + view.id; render(); return }
+      await deleteDoc(D('tables', view.id)); go({ t: 'tables' }); return;
+    }
     if (a === 'saveteam') {
       const nom = $('#f-nom').value.trim(); if (!nom) { $('#f-nom').focus(); return }
       const ref = view.id ? D('equipes', view.id) : doc(C('equipes'));
