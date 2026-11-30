@@ -166,7 +166,7 @@ function renderList() {
   const el = $('#list'); if (!el) return;
   const ql = q.trim().toLowerCase();
   const ts = teams.filter(t => !ql || (t.nom || '').toLowerCase().includes(ql)).sort(byNom);
-  const ps = ql ? players.filter(p => ((p.nom || '') + ' ' + (p.ident || '')).toLowerCase().includes(ql)).sort(byNom) : [];
+  const ps = ql ? players.filter(p => ((p.nom || '') + ' ' + (p.ident || '') + ' ' + (p.ancien || '')).toLowerCase().includes(ql)).sort(byNom) : [];
   let h = '';
   if (!loaded) h = '<p class="mut">Chargement…</p>';
   else if (!teams.length) h = '<p class="mut">Aucune équipe pour l’instant. Ajoute-les avec « Plusieurs équipes » : une par ligne.</p>';
@@ -201,6 +201,7 @@ function viewHtml() {
     const blk = (l, x) => x ? '<h3>' + l + '</h3><div class="card"><p>' + esc(x) + '</p></div>' : '';
     return '<button class="link" data-a="team" data-id="' + esc(p.eq) + '">‹ ' + esc(t ? t.nom : 'Équipe') + '</button><h2>' + esc(p.nom) + '</h2>'
     + (p.ident ? '<p class="mut">' + esc(p.ident) + '</p>' : '')
+    + (p.ancien ? '<p class="mut">Ancien pseudo : ' + esc(p.ancien) + '</p>' : '')
     + (typeof p.photo === 'string' && p.photo.startsWith('data:image/') ? '<img class="portrait" alt="Photo de ' + esc(p.nom) + '" src="' + esc(p.photo) + '">' : '')
     + '<p><span class="tag">' + esc(p.style || 'Inconnu') + '</span> ' + pips(p.danger) + ' <span class="mut">' + esc(DNG[p.danger || 0]) + '</span></p>'
     + '<h3>Note principale</h3><div class="card"><p>' + (p.notes ? esc(p.notes) : '<span class="mut">Pas encore de note principale. Ajoute-la avec « Modifier la fiche ».</span>') + '</p></div>'
@@ -213,6 +214,7 @@ function viewHtml() {
     const p = v.id ? player(v.id) || {} : {};
     return '<button class="link" data-a="cancel">‹ Annuler</button><h2>' + (v.id ? 'Modifier la fiche' : 'Nouveau joueur') + '</h2>'
     + '<label for="f-nom">Pseudo</label><input id="f-nom" value="' + esc(p.nom) + '" autocomplete="off">'
+    + '<label for="f-ancien">Ancien pseudo</label><input id="f-ancien" value="' + esc(p.ancien) + '" autocomplete="off">'
     + '<label for="f-ident">Nom, prénom</label><input id="f-ident" value="' + esc(p.ident) + '" autocomplete="off">'
     + '<label for="f-photo">Photo</label><div class="prev"><span id="prev">' + avatar(p, pendingPhoto) + '</span>'
     + '<div><input id="f-photo" type="file" accept="image/*" style="padding:6px"><button class="link" data-a="rmphoto">Retirer la photo</button></div></div>'
@@ -316,7 +318,7 @@ document.addEventListener('click', async e => {
         if (b) o.m = Array.from({ length: 10 }, (_, i) => (document.querySelector('[data-rsm="' + k + '"][data-rm="' + i + '"]').value || '').trim());
         res[k] = o;
       });
-      await setDoc(ref, { nom, ident: $('#f-ident').value.trim(), notesPar, res, eq: view.eq, style: $('#f-style').value, danger: +$('#f-danger').value, forts: $('#f-forts').value.trim(), faibles: $('#f-faibles').value.trim(), notes: $('#f-notes').value.trim(), maj: Date.now() }, { merge: true });
+      await setDoc(ref, { nom, ident: $('#f-ident').value.trim(), ancien: $('#f-ancien').value.trim(), notesPar, res, eq: view.eq, style: $('#f-style').value, danger: +$('#f-danger').value, forts: $('#f-forts').value.trim(), faibles: $('#f-faibles').value.trim(), notes: $('#f-notes').value.trim(), maj: Date.now() }, { merge: true });
       if (pendingPhoto !== undefined) await setDoc(ref, { photo: pendingPhoto }, { merge: true });
       go({ t: 'player', id: ref.id }); return;
     }
