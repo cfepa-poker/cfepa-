@@ -279,7 +279,7 @@ function viewHtml() {
     const t = team(v.id); if (!t) return '<button class="link" data-a="home">‹ Retour</button><p class="mut">Cette équipe n’existe plus.</p>';
     const pl = players.filter(p => p.eq === t.id).sort(byNom);
     return '<button class="link" data-a="home">‹ Toutes les équipes</button><div class="who" style="margin:10px 0 4px;gap:14px">' + (typeof t.photo === 'string' && t.photo.startsWith('data:image/') ? '<img class="av" style="width:64px;height:64px" alt="Photo de ' + esc(t.nom) + '" src="' + esc(t.photo) + '">' : '') + '<h2 style="margin:0">' + esc(t.nom) + '</h2></div>'
-    + '<div class="acts"><button class="btn" data-a="newplayer">+ Joueur</button><button class="btn sec" data-a="importview">Importer</button><button class="btn sec" data-a="editteam">Modifier</button><button class="btn sec dg" data-a="delteam">' + (armed === 't' + t.id ? 'Confirmer la suppression ?' : 'Supprimer') + '</button></div>'
+    + '<div class="acts"><button class="btn" data-a="newplayer">+ Joueur</button><button class="btn sec" data-a="editteam">Modifier</button><button class="btn sec dg" data-a="delteam">' + (armed === 't' + t.id ? 'Confirmer la suppression ?' : 'Supprimer') + '</button></div>'
     + (pl.length ? pl.map(p => prow(p, true)).join('') : '<p class="mut">Aucun joueur dans cette équipe. Ajoute le premier avec « + Joueur ».</p>');
   }
   if (v.t === 'player') {
@@ -289,6 +289,11 @@ function viewHtml() {
     return '<button class="link" data-a="team" data-id="' + esc(p.eq) + '">‹ ' + esc(t ? t.nom : 'Équipe') + '</button><h2>' + esc(p.nom) + '</h2>'
     + (p.ident ? '<p class="mut">' + esc(p.ident) + '</p>' : '')
     + (p.ancien ? '<p class="mut">Ancien pseudo : ' + esc(p.ancien) + '</p>' : '')
+    + (() => {
+      const k = x => (x || '').trim().toLowerCase();
+      const dbl = players.filter(o => o.id !== p.id && k(o.nom) && k(o.nom) === k(p.nom));
+      return dbl.length ? '<div class="card"><p><b>Déjà présent dans :</b> ' + dbl.map(o => { const tt = team(o.eq); return '<button class="link" data-a="player" data-id="' + esc(o.id) + '">' + esc(tt ? tt.nom : 'Équipe') + '</button>' }).join(', ') + '</p></div>' : '';
+    })()
     + (typeof p.photo === 'string' && p.photo.startsWith('data:image/') ? '<img class="portrait" alt="Photo de ' + esc(p.nom) + '" src="' + esc(p.photo) + '">' : '')
     + '<p><span class="tag">' + esc(p.style || 'Inconnu') + '</span> ' + pips(p.danger) + ' <span class="mut">' + esc(DNG[Math.min(+p.danger || 0, MAXN)]) + '</span></p>'
     + '<h3>Note principale</h3><div class="card"><p>' + (p.notes ? esc(p.notes) : '<span class="mut">Pas encore de note principale. Ajoute-la avec « Modifier la fiche ».</span>') + '</p></div>'
