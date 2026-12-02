@@ -146,6 +146,22 @@ const pips = n => { n = Math.min(+n || 0, MAXN); return '<span class="pips" titl
 const team = id => teams.find(t => t.id === id);
 const player = id => players.find(p => p.id === id);
 const tbl = id => tables.find(t => t.id === id);
+const NIV = { 'non évalué': 0, 'non evalue': 0, 'inconnu': 0, 'faible': 1, 'nul': 1, 'moyen': 2, 'modéré': 2, 'modere': 2, 'bon': 3, 'sérieux': 3, 'serieux': 3, 'fort': 4, 'redoutable': 4 };
+const STYALIAS = { lag: 'Loose agressif', lap: 'Loose passif', tag: 'Tight agressif' };
+const emptyRes = () => { const r = {}; SAIS.forEach(([k, l, b]) => { r[k] = { place: '', pts: '', joues: '' }; if (b) r[k].m = Array(10).fill('') }); return r };
+function parseImport(text) {
+  return String(text || '').split(/\r?\n/).map(l => l.trim()).filter(l => l && !l.startsWith('#')).map(l => {
+    const f = l.split('|').map(x => x.trim());
+    const nom = f[0]; if (!nom) return null;
+    const nv = (f[1] || '').toLowerCase(), st = (f[2] || '').toLowerCase();
+    const res = emptyRes();
+    String(f[4] || '').split(';').forEach(part => {
+      const m = part.trim().match(/^(\d{4})\s*\/\s*\d{4}\s*=\s*(.*)$/); if (!m || !res[m[1]] || res[m[1]].m) return;
+      const v = m[2].split('/').map(x => x.trim()); res[m[1]] = { place: v[0] || '', pts: v[1] || '', joues: v[2] || '' };
+    });
+    return { nom, danger: /^[0-4]$/.test(nv) ? +nv : (NIV[nv] || 0), style: STY.find(x => x.toLowerCase() === st) || STYALIAS[st] || 'Inconnu', notes: String(f[3] || '').replace(/\\n/g, '\n'), res };
+  }).filter(Boolean);
+}
 const joinTxt = (x, y) => { x = String(x || '').trim(); y = String(y || '').trim(); if (!x) return y; if (!y || x.includes(y)) return x; return x + '\n' + y };
 const splitList = s => String(s || '').split(',').map(x => x.trim()).filter(Boolean);
 // Fusionne la fiche b dans la fiche a (a est conservée) et renvoie les champs à enregistrer sur a.
@@ -262,7 +278,7 @@ function viewHtml() {
     const t = team(v.id); if (!t) return '<button class="link" data-a="home">‹ Retour</button><p class="mut">Cette équipe n’existe plus.</p>';
     const pl = players.filter(p => p.eq === t.id).sort(byNom);
     return '<button class="link" data-a="home">‹ Toutes les équipes</button><div class="who" style="margin:10px 0 4px;gap:14px">' + (typeof t.photo === 'string' && t.photo.startsWith('data:image/') ? '<img class="av" style="width:64px;height:64px" alt="Photo de ' + esc(t.nom) + '" src="' + esc(t.photo) + '">' : '') + '<h2 style="margin:0">' + esc(t.nom) + '</h2></div>'
-    + '<div class="acts"><button class="btn" data-a="newplayer">+ Joueur</button><button class="btn sec" data-a="editteam">Modifier</button><button class="btn sec dg" data-a="delteam">' + (armed === 't' + t.id ? 'Confirmer la suppression ?' : 'Supprimer') + '</button></div>'
+    + '<div class="acts"><button class="btn" data-a="newplayer">+ Joueur</button><button class="btn sec" data-a="importview">Importer</button><button class="btn sec" data-a="editteam">Modifier</button><button class="btn sec dg" data-a="delteam">' + (armed === 't' + t.id ? 'Confirmer la suppression ?' : 'Supprimer') + '</button></div>'
     + (pl.length ? pl.map(p => prow(p, true)).join('') : '<p class="mut">Aucun joueur dans cette équipe. Ajoute le premier avec « + Joueur ».</p>');
   }
   if (v.t === 'player') {
@@ -342,6 +358,13 @@ function viewHtml() {
     + '<div id="tprev">' + (isImg(src) ? '<img class="sheet" alt="" src="' + esc(src) + '">' : '') + '</div>'
     + '<div class="acts"><button class="btn" data-a="savetable">Enregistrer</button></div>';
   }
+  if (v.t === 'import') {
+    const t = team(v.eq) || {};
+    return '<button class="link" data-a="team" data-id="' + esc(v.eq) + '">‹ ' + esc(t.nom || 'Équipe') + '</button><h2>Importer des joueurs</h2>'
+    + '<p class="mut">Colle ici une ligne par joueur, dans l’équipe « ' + esc(t.nom || '') + ' ». Format : <b>pseudo | niveau | style | remarques | 2024/2025=place/pts/joués ; 2023/2024=…</b>. Un joueur qui existe déjà dans cette équipe est complété, pas dupliqué.</p>'
+    + '<textarea id="f-import" style="min-height:220px;font-size:13px" placeholder="ngsniper | moyen | | | 2024/2025=5,0/4,5/2"></textarea>'
+    + '<div class="acts"><button class="btn" data-a="importgo">Importer</button></div>';
+  }
   if (v.t === 'teamform') {
     const t = v.id ? team(v.id) || {} : {};
     return '<button class="link" data-a="cancel">‹ Annuler</button><h2>' + (v.id ? 'Modifier l’équipe' : 'Nouvelle équipe') + '</h2>'
@@ -364,7 +387,7 @@ function render(top) {
   if (top) window.scrollTo(0, 0);
 }
 function go(v) { view = v; armed = null; note = ''; pendingPhoto = undefined; render(true) }
-function refresh() { if (['edit', 'teamform', 'bulk', 'code', 'tableform'].includes(view.t)) return; render() }
+function refresh() { if (['edit', 'teamform', 'bulk', 'code', 'tableform', 'import'].includes(view.t)) return; render() }
 
 function listen() {
   unsubs.forEach(f => f()); unsubs = []; teams = []; players = []; tables = []; loaded = false;
@@ -407,6 +430,7 @@ document.addEventListener('click', async e => {
   if (a === 'changecode') { go({ t: 'code' }); return }
   if (a === 'cancel' && view.t === 'tableform') { go(view.id ? { t: 'table', id: view.id } : { t: 'tables' }); return }
   if (a === 'tables') { go({ t: 'tables' }); return }
+  if (a === 'importview') { go({ t: 'import', eq: view.id }); return }
   if (a === 'table') { draft = ''; go({ t: 'table', id }); return }
   if (a === 'newtable') { go({ t: 'tableform' }); return }
   if (a === 'edittable') { go({ t: 'tableform', id: view.id }); return }
@@ -460,6 +484,19 @@ document.addEventListener('click', async e => {
       const noms = $('#f-lines').value.split('\n').map(s => s.trim()).filter(Boolean);
       for (const nom of noms) { await setDoc(doc(C('equipes')), { nom }) }
       go({ t: 'home' }); return;
+    }
+    if (a === 'importgo') {
+      const items = parseImport($('#f-import').value), eqId = view.eq;
+      if (!items.length) { $('#f-import').focus(); return }
+      let made = 0, upd = 0;
+      for (const it of items) {
+        const ex = players.find(p => p.eq === eqId && String(p.nom || '').trim().toLowerCase() === it.nom.toLowerCase());
+        const base = { nom: it.nom, ident: '', ancien: '', eq: eqId, style: it.style, danger: it.danger, forts: '', faibles: '', notes: it.notes, notesPar: {}, res: it.res, maj: Date.now() };
+        if (ex) { await setDoc(D('joueurs', ex.id), mergeFiches(ex, base), { merge: true }); upd++ }
+        else { await setDoc(doc(C('joueurs')), base); made++ }
+      }
+      go({ t: 'team', id: eqId });
+      note = made + ' joueur' + (made > 1 ? 's' : '') + ' ajouté' + (made > 1 ? 's' : '') + (upd ? ', ' + upd + ' complété' + (upd > 1 ? 's' : '') : '') + '.'; render(); return;
     }
     if (a === 'mergeplayer') {
       const A = player(view.id), B = player($('#f-mergewith').value);
