@@ -156,7 +156,8 @@ function parseImport(text) {
     const nv = (f[1] || '').toLowerCase(), st = (f[2] || '').toLowerCase();
     const res = emptyRes();
     String(f[4] || '').split(';').forEach(part => {
-      const m = part.trim().match(/^(\d{4})\s*\/\s*\d{4}\s*=\s*(.*)$/); if (!m || !res[m[1]] || res[m[1]].m) return;
+      const m = part.trim().match(/^(\d{4})\s*\/\s*\d{4}\s*=\s*(.*)$/); if (!m || !res[m[1]]) return;
+      if (res[m[1]].m) { const g = m[2].match(/^M\s*:\s*(.*)$/i); if (g) g[1].split(',').slice(0, 10).forEach((x, i) => { res[m[1]].m[i] = x.trim() }); return }
       const v = m[2].split('/').map(x => x.trim()); res[m[1]] = { place: v[0] || '', pts: v[1] || '', joues: v[2] || '' };
     });
     return { nom, danger: /^[0-4]$/.test(nv) ? +nv : (NIV[nv] || 0), style: STY.find(x => x.toLowerCase() === st) || STYALIAS[st] || 'Inconnu', notes: String(f[3] || '').replace(/\\n/g, '\n'), res };
