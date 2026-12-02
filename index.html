@@ -146,6 +146,31 @@ const pips = n => { n = Math.min(+n || 0, MAXN); return '<span class="pips" titl
 const team = id => teams.find(t => t.id === id);
 const player = id => players.find(p => p.id === id);
 const tbl = id => tables.find(t => t.id === id);
+const joinTxt = (x, y) => { x = String(x || '').trim(); y = String(y || '').trim(); if (!x) return y; if (!y || x.includes(y)) return x; return x + '\n' + y };
+const splitList = s => String(s || '').split(',').map(x => x.trim()).filter(Boolean);
+// Fusionne la fiche b dans la fiche a (a est conservée) et renvoie les champs à enregistrer sur a.
+function mergeFiches(a, b) {
+  const seen = new Set([String(a.nom || '').trim().toLowerCase()]);
+  const ancien = splitList(a.ancien).concat([b.nom], splitList(b.ancien)).map(x => String(x || '').trim()).filter(x => { const k = x.toLowerCase(); if (!x || seen.has(k)) return false; seen.add(k); return true }).join(', ');
+  const notesPar = {};
+  new Set(Object.keys(a.notesPar || {}).concat(Object.keys(b.notesPar || {}))).forEach(k => { notesPar[k] = joinTxt((a.notesPar || {})[k], (b.notesPar || {})[k]) });
+  const res = {};
+  SAIS.forEach(([k, l, bar]) => {
+    const ra = (a.res || {})[k] || {}, rb = (b.res || {})[k] || {}, o = {};
+    ['place', 'pts', 'joues'].forEach(f => { o[f] = String(ra[f] || '').trim() ? ra[f] : (rb[f] || '') });
+    if (bar) o.m = Array.from({ length: 10 }, (_, i) => (ra.m || [])[i] || (rb.m || [])[i] || '');
+    res[k] = o;
+  });
+  const patch = {
+    ancien, ident: a.ident || b.ident || '', notesPar, res,
+    style: a.style && a.style !== 'Inconnu' ? a.style : (b.style || a.style || 'Inconnu'),
+    danger: Math.max(+a.danger || 0, +b.danger || 0),
+    forts: joinTxt(a.forts, b.forts), faibles: joinTxt(a.faibles, b.faibles), notes: joinTxt(a.notes, b.notes),
+    maj: Date.now()
+  };
+  if (!a.photo && b.photo) patch.photo = b.photo;
+  return patch;
+}
 const fdate = ms => ms ? new Date(ms).toLocaleDateString('fr-FR') + ' ' + new Date(ms).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
 const isImg = s => typeof s === 'string' && s.startsWith('data:image/');
 const tabs = a => '<div class="tabs"><button class="tab' + (a === 'home' ? ' on' : '') + '" data-a="home">Équipes</button><button class="tab' + (a === 'tables' ? ' on' : '') + '" data-a="tables">Tables</button></div>';
@@ -276,6 +301,18 @@ function viewHtml() {
       return others.length ? '<h3>Changer d’équipe</h3><p class="mut">Déplace cette fiche dans une autre équipe. Enregistre d’abord tes modifications ci-dessus.</p>'
         + '<select id="f-moveto">' + others.map(t => '<option value="' + esc(t.id) + '">' + esc(t.nom) + '</option>').join('') + '</select>'
         + '<div class="acts"><button class="btn sec" data-a="moveplayer">Transférer la fiche</button></div>' : '';
+    })() : '')
+    + (v.id ? (() => {
+      const cur = player(v.id) || {};
+      const others = players.filter(x => x.id !== v.id);
+      if (!others.length) return '';
+      const opts = teams.slice().sort((a, b) => (a.nom || '').localeCompare(b.nom || '', 'fr')).map(t => {
+        const ps = others.filter(x => x.eq === t.id).sort(byNom); if (!ps.length) return '';
+        return '<optgroup label="' + esc(t.nom) + '">' + ps.map(x => '<option value="' + esc(x.id) + '">' + esc(x.nom) + '</option>').join('') + '</optgroup>';
+      }).join('');
+      return '<h3>Fusionner avec une autre fiche</h3><p class="mut">Utile quand un joueur a changé de pseudo : la fiche ouverte (« ' + esc(cur.nom || '') + ' ») est conservée, l’autre est supprimée après avoir été regroupée dedans. Son pseudo devient un « Ancien pseudo ». Enregistre d’abord tes modifications ci-dessus.</p>'
+        + '<select id="f-mergewith">' + opts + '</select>'
+        + '<div class="acts"><button class="btn sec dg" data-a="mergeplayer">Fusionner les deux fiches</button></div>';
     })() : '');
   }
   if (v.t === 'tables') {
@@ -423,6 +460,14 @@ document.addEventListener('click', async e => {
       const noms = $('#f-lines').value.split('\n').map(s => s.trim()).filter(Boolean);
       for (const nom of noms) { await setDoc(doc(C('equipes')), { nom }) }
       go({ t: 'home' }); return;
+    }
+    if (a === 'mergeplayer') {
+      const A = player(view.id), B = player($('#f-mergewith').value);
+      if (!A || !B || A.id === B.id) return;
+      if (!confirm('Fusionner « ' + B.nom + ' » dans « ' + A.nom + ' » ?\n\nLa fiche « ' + B.nom + ' » sera supprimée et ses informations ajoutées à « ' + A.nom + ' ». Impossible d’annuler.')) return;
+      await setDoc(D('joueurs', A.id), mergeFiches(A, B), { merge: true });
+      await deleteDoc(D('joueurs', B.id));
+      go({ t: 'player', id: A.id }); return;
     }
     if (a === 'moveplayer') {
       const to = $('#f-moveto').value, tt = team(to), p = player(view.id);
