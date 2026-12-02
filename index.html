@@ -270,7 +270,13 @@ function viewHtml() {
     + '<label for="f-notes">Note principale (visible par tous sur la fiche)</label><textarea id="f-notes">' + esc(p.notes) + '</textarea>'
     + resForm(p)
     + NOTES.map(([k, l], i) => '<label for="n-' + i + '">' + l + '</label><textarea id="n-' + i + '" data-who="' + k + '">' + esc((p.notesPar || {})[k]) + '</textarea>').join('')
-    + '<div class="acts"><button class="btn" data-a="saveplayer">Enregistrer</button></div>';
+    + '<div class="acts"><button class="btn" data-a="saveplayer">Enregistrer</button></div>'
+    + (v.id ? (() => {
+      const others = teams.filter(t => t.id !== (p.eq || v.eq)).sort((a, b) => (a.nom || '').localeCompare(b.nom || '', 'fr'));
+      return others.length ? '<h3>Changer d’équipe</h3><p class="mut">Déplace cette fiche dans une autre équipe. Enregistre d’abord tes modifications ci-dessus.</p>'
+        + '<select id="f-moveto">' + others.map(t => '<option value="' + esc(t.id) + '">' + esc(t.nom) + '</option>').join('') + '</select>'
+        + '<div class="acts"><button class="btn sec" data-a="moveplayer">Transférer la fiche</button></div>' : '';
+    })() : '');
   }
   if (v.t === 'tables') {
     const ts = tables.slice().sort((a, b) => (b.date || 0) - (a.date || 0));
@@ -417,6 +423,13 @@ document.addEventListener('click', async e => {
       const noms = $('#f-lines').value.split('\n').map(s => s.trim()).filter(Boolean);
       for (const nom of noms) { await setDoc(doc(C('equipes')), { nom }) }
       go({ t: 'home' }); return;
+    }
+    if (a === 'moveplayer') {
+      const to = $('#f-moveto').value, tt = team(to), p = player(view.id);
+      if (!tt || !p) return;
+      if (!confirm('Transférer « ' + p.nom + ' » dans l’équipe « ' + tt.nom + ' » ?')) return;
+      await setDoc(D('joueurs', view.id), { eq: to, maj: Date.now() }, { merge: true });
+      go({ t: 'player', id: view.id }); return;
     }
     if (a === 'saveplayer') {
       const nom = $('#f-nom').value.trim(); if (!nom) { $('#f-nom').focus(); return }
