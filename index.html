@@ -367,7 +367,7 @@ function viewHtml() {
     return '<button class="link" data-a="table" data-id="' + esc(v.id) + '">‹ Annuler</button><h2>Joueurs de la table</h2>'
     + (v.busy ? '<p class="note" id="ocr">Lecture de la photo…</p>' : '<p class="mut">Vérifie les noms lus sur la photo : corrige un pseudo mal lu, ou supprime une ligne en trop avec ✕.</p>')
     + (isImg(v.src || t.photo) && !v.busy ? '<div class="acts"><button class="btn sec" data-a="ocr">Relire la photo</button></div>' : '')
-    + (v.rows || []).map((r, i) => '<div class="card sr"><input class="sn" inputmode="numeric" data-si="' + i + '" data-sf="n" value="' + esc(r.n) + '" placeholder="N°" aria-label="Siège"><div style="flex:1;min-width:0"><input data-si="' + i + '" data-sf="txt" value="' + esc(r.txt) + '" aria-label="Nom lu"><small class="mut" id="sm-' + i + '">' + matchTxt(r.txt) + '</small></div><button class="link" data-a="delrow" data-i="' + i + '" aria-label="Supprimer la ligne">✕</button></div>').join('')
+    + (v.rows || []).map((r, i) => '<div class="card sr"><input class="sn" inputmode="numeric" data-si="' + i + '" data-sf="n" value="' + esc(r.n) + '" placeholder="N°" aria-label="Siège"><div style="flex:1;min-width:0"><input data-si="' + i + '" data-sf="txt" value="' + esc(r.txt) + '" aria-label="Nom lu"><small class="mut" id="sm-' + i + '">' + matchTxt(r.txt, r.eq) + '</small></div><button class="link" data-a="delrow" data-i="' + i + '" aria-label="Supprimer la ligne">✕</button></div>').join('')
     + (v.busy ? '' : '<div class="acts"><button class="btn sec" data-a="addrow">+ Ajouter une ligne</button><button class="btn" data-a="saveseats">Enregistrer</button></div>');
   }
   if (v.t === 'tableform') {
@@ -420,31 +420,48 @@ function lev(a, b) {
 }
 const sim = (a, b) => 1 - lev(a, b) / Math.max(a.length, b.length);
 // Retrouve la fiche correspondant à un nom lu sur la photo (pseudo ou ancien pseudo, avec tolérance aux fautes de lecture).
-function findPlayer(txt) {
+function findPlayer(txt, eqTxt) {
   const L = norm(txt); if (L.length < 2) return null;
+  const E = norm(eqTxt);
   const toks = String(txt).split(/[\s|;:,()\[\]/]+/).map(norm).filter(x => x.length >= 2);
   const cands = new Set([L].concat(toks)); toks.forEach((x, i) => { if (toks[i + 1]) cands.add(x + toks[i + 1]) });
   let best = null, bs = 0;
   for (const p of players) for (const k of [p.nom].concat(splitList(p.ancien)).map(norm).filter(x => x.length >= 2)) {
     let s = k.length >= 4 && L.includes(k) ? 0.95 : 0;
     for (const c of cands) s = Math.max(s, sim(c, k));
+    const tp = E.length >= 3 && team(p.eq); if (tp && sim(norm(tp.nom), E) >= 0.8) s += 0.05; // même équipe que sur la feuille : petit bonus
     if (s > bs) { bs = s; best = p }
   }
   return bs >= 0.8 ? best : null;
 }
-const matchTxt = txt => { const p = findPlayer(txt), t = p && team(p.eq); return p ? '→ ' + esc(p.nom) + (t ? ' · ' + esc(t.nom) : '') : 'Inconnu' };
-// Mots d'en-tête à ignorer quand ils commencent une ligne.
-const SKIP = /^(table|manche|siege|seat|place|joueurs?|pseudos?|equipes?|clubs?|date|cfepa|total|points?|pts|rang|nom|prenom|tournoi|championnat|poule|heure|niveau|blinds?)$/;
+const matchTxt = (txt, eq) => { const p = findPlayer(txt, eq), t = p && team(p.eq); return p ? '→ ' + esc(p.nom) + (t ? ' · ' + esc(t.nom) : '') : 'Inconnu' + (eq ? ' · ' + esc(eq) : '') };
+// Lignes d'en-tête des feuilles CFEPA à ignorer, et mots qui ne sont pas des pseudos quand ils commencent une ligne.
+const HEAD = /\b(cfepa|manager|etape|classement)\b|^(table|siege|joueur)\b/;
+const SKIP = /^(table|manche|siege|seat|place|joueurs?|pseudos?|equipes?|clubs?|date|cfepa|total|points?|pts|rang|nom|prenom|tournoi|championnat|poule|heure|niveau|blinds?|serie)$/;
+// Si la ligne se termine par le nom d'une équipe connue, le sépare du pseudo.
+function cutTeam(l) {
+  const w = l.split(' ');
+  for (const t of teams) { const k = norm(t.nom); if (k.length < 3) continue;
+    for (let i = 1; i < w.length; i++) if (norm(w.slice(-i).join('')) === k) return [w.slice(0, -i).join(' '), w.slice(-i).join(' ')];
+  }
+  return [l, ''];
+}
 function parseSeats(text) {
   const out = [];
   String(text || '').split(/\r?\n/).forEach(raw => {
     let l = raw.replace(/[|_—–]+/g, ' ').replace(/\s+/g, ' ').trim(); if (!l) return;
-    let n = ''; const m = l.match(/^(?:si[eè]ge\s*|s)?(\d{1,2})[\s.):-]+(.+)$/i);
+    if (HEAD.test(l.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase())) return;
+    let n = ''; const m = l.match(/^(?:si[eè]ge\s*|[s$]\s?)?(\d{1,2})[\s.):-]+(.+)$/i);
     if (m && +m[1] >= 1 && +m[1] <= 12) { n = m[1]; l = m[2].trim() }
-    if ((l.match(/[a-zà-ÿ]/gi) || []).length < 3) return;
+    // Format CFEPA : PSEUDO  4° Série (N)  ÉQUIPE
+    let eq = '';
+    const sp = l.split(/\s*\d?\s*[°º*o]?\s*s[ée]r[il1]e\b\s*(?:\([^)]*\)?)?\s*/i);
+    if (sp.length > 1) { l = sp[0].trim(); eq = sp.slice(1).join(' ').trim() } else [l, eq] = cutTeam(l);
+    if ((l.match(/[a-zà-ÿ]/gi) || []).length < 2) return;
     if (SKIP.test(norm(l.split(' ')[0])) && !findPlayer(l)) return;
-    out.push({ n, txt: l });
+    out.push({ n, txt: l, eq });
   });
+  if (out.length && !out.some(r => r.n)) out.forEach((r, i) => { r.n = String(i + 1) }); // pas de numéro lu : sièges dans l'ordre
   return out.slice(0, 20);
 }
 let tessP;
@@ -453,14 +470,30 @@ const loadTess = () => tessP || (tessP = new Promise((ok, ko) => {
   s.onload = () => ok(window.Tesseract); s.onerror = () => { tessP = null; ko(new Error('tesseract')) };
   document.head.appendChild(s);
 }));
+let workerP, ocrLabel = 'Lecture de la photo… ';
+const getWorker = () => workerP || (workerP = loadTess().then(T => T.createWorker('fra', 1, { logger: m => { const el = $('#ocr'); if (el && m.status === 'recognizing text') el.textContent = ocrLabel + Math.round(m.progress * 100) + ' %' } })).catch(e => { workerP = null; throw e }));
+// Essaie la photo à l'endroit, puis tournée d'un quart de tour dans chaque sens, et garde la meilleure lecture.
+async function bestRead(src) {
+  const w = await getWorker(), tries = [0, -1, 1];
+  let best = null;
+  for (let i = 0; i < tries.length; i++) {
+    ocrLabel = 'Lecture de la photo' + (i ? ' (essai ' + (i + 1) + '/3)' : '') + '… ';
+    const el = $('#ocr'); if (el) el.textContent = ocrLabel;
+    const { data } = await w.recognize(tries[i] ? await rotateData(src, tries[i]) : src);
+    const txt = data.text || '', rows = parseSeats(txt), ser = (txt.match(/s[ée]r[il1]e/gi) || []).length;
+    const sc = (data.confidence || 0) + 10 * ser + 10 * rows.filter(r => findPlayer(r.txt, r.eq)).length;
+    if (!best || sc > best.sc) best = { sc, rows };
+    if (ser >= 3 && data.confidence >= 70) break;
+  }
+  return best.rows;
+}
 async function runOcr(src) {
   const id = view.id, t = tbl(id); src = src || (t && t.photo); if (!isImg(src)) return;
   view = Object.assign({}, view, { busy: true, src }); note = ''; render();
   try {
-    const T = await loadTess();
-    const r = await T.recognize(src, 'fra', { logger: m => { const el = $('#ocr'); if (el && m.status === 'recognizing text') el.textContent = 'Lecture de la photo… ' + Math.round(m.progress * 100) + ' %' } });
+    const rows = await bestRead(src);
     if (view.t !== 'seats' || view.id !== id) return;
-    const rows = parseSeats(r.data.text), k = rows.filter(x => findPlayer(x.txt)).length;
+    const k = rows.filter(x => findPlayer(x.txt, x.eq)).length;
     view = Object.assign({}, view, { busy: false, rows });
     note = rows.length ? k + ' joueur' + (k > 1 ? 's' : '') + ' reconnu' + (k > 1 ? 's' : '') + ' sur ' + rows.length + ' ligne' + (rows.length > 1 ? 's' : '') + '.' : 'Aucun nom trouvé sur la photo. Essaie une photo plus nette et bien droite, ou ajoute les noms à la main.';
   } catch (e) {
@@ -476,8 +509,8 @@ function seatsHtml(t) {
   if (!rows.length) return '<h3>Joueurs de la table</h3>' + btn;
   return '<h3>Joueurs de la table</h3><div class="rtw"><table class="rt st"><thead><tr><th>Siège</th><th>Joueur</th><th>Niveau</th></tr></thead><tbody>'
     + rows.map(r => {
-      const p = findPlayer(r.txt), tt = p && team(p.eq);
-      return '<tr><td>' + esc(r.n || '–') + '</td><td>' + (p ? '<button class="link pl" data-a="player" data-id="' + esc(p.id) + '"><b>' + esc(p.nom) + '</b></button><br><small>' + esc((tt ? tt.nom + ' · ' : '') + (p.style || 'Inconnu')) + '</small>' : '<b>Inconnu</b><br><small>' + esc(r.txt) + '</small>') + '</td><td>' + (p ? pips(p.danger) : '') + '</td></tr>';
+      const p = findPlayer(r.txt, r.eq), tt = p && team(p.eq);
+      return '<tr><td>' + esc(r.n || '–') + '</td><td>' + (p ? '<button class="link pl" data-a="player" data-id="' + esc(p.id) + '"><b>' + esc(p.nom) + '</b></button><br><small>' + esc((tt ? tt.nom + ' · ' : '') + (p.style || 'Inconnu')) + '</small>' : '<b>Inconnu</b><br><small>' + esc(r.txt + (r.eq ? ' · ' + r.eq : '')) + '</small>') + '</td><td>' + (p ? pips(p.danger) : '') + '</td></tr>';
     }).join('') + '</tbody></table></div>' + btn;
 }
 
@@ -511,7 +544,7 @@ document.addEventListener('input', e => { if (e.target.id === 'q') { q = e.targe
   if (view.t === 'seats' && e.target.dataset && e.target.dataset.si != null) {
     const r = (view.rows || [])[+e.target.dataset.si]; if (!r) return;
     r[e.target.dataset.sf] = e.target.value;
-    if (e.target.dataset.sf === 'txt') { const m = $('#sm-' + e.target.dataset.si); if (m) m.innerHTML = matchTxt(e.target.value) }
+    if (e.target.dataset.sf === 'txt') { const m = $('#sm-' + e.target.dataset.si); if (m) m.innerHTML = matchTxt(e.target.value, r.eq) }
   }
 });
 
@@ -539,7 +572,7 @@ document.addEventListener('click', async e => {
   if (a === 'player') { go({ t: 'player', id, from: view.t === 'table' ? view.id : undefined }); return }
   if (a === 'seats') {
     const t = tbl(view.id); if (!t) return;
-    const rows = (t.seats || []).map(r => ({ n: r.n || '', txt: r.txt || '' }));
+    const rows = (t.seats || []).map(r => ({ n: r.n || '', txt: r.txt || '', eq: r.eq || '' }));
     go({ t: 'seats', id: t.id, rows });
     if (!rows.length && isImg(t.photo)) runOcr(); else if (!rows.length) { view.rows = [{ n: '', txt: '' }]; render() }
     return;
@@ -565,7 +598,7 @@ document.addEventListener('click', async e => {
       go({ t: 'table', id: ref.id }); return;
     }
     if (a === 'saveseats') {
-      const rows = (view.rows || []).map(r => ({ n: String(r.n || '').trim(), txt: String(r.txt || '').trim() })).filter(r => r.txt);
+      const rows = (view.rows || []).map(r => ({ n: String(r.n || '').trim(), txt: String(r.txt || '').trim(), eq: String(r.eq || '').trim() })).filter(r => r.txt);
       await setDoc(D('tables', view.id), { seats: rows }, { merge: true });
       go({ t: 'table', id: view.id }); return;
     }
