@@ -63,6 +63,11 @@ label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px}
 .ov button{position:fixed;top:12px;right:12px;z-index:11}
 .qn{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:10px 14px}
 .note{background:var(--sel);border-radius:8px;padding:10px 12px;font-size:14px;margin:0 0 10px}
+.sr{display:flex;gap:8px;align-items:flex-start;padding:10px}
+.sr small{display:block;margin-top:4px}
+.sn{width:58px;flex:none;text-align:center}
+.st td:nth-child(2){text-align:left}
+.link.pl{color:var(--tx);text-decoration:underline;padding:0;text-align:left}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--felt);outline-offset:2px}
 @media (prefers-color-scheme:dark){button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline-color:var(--ft)}}
 </style>
@@ -86,7 +91,7 @@ const db = getFirestore(initializeApp(firebaseConfig));
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const STY = ['Inconnu','Nit','Tight agressif','Loose passif','Loose agressif','ABC','Fish','Reg'];
+const STY = ['Inconnu','Nit','Tight agressif','Loose passif','Loose agressif','ABC','Reg'];
 const NOTES = [['matin','Note du matin'],['apresmidi','Note de l’après-midi']];
 const DNG = ['Non évalué','Faible','Modéré','Sérieux','Redoutable'];
 const MAXN = DNG.length - 1;
@@ -286,7 +291,8 @@ function viewHtml() {
     const p = player(v.id); if (!p) return '<button class="link" data-a="home">‹ Retour</button><p class="mut">Ce joueur n’existe plus.</p>';
     const t = team(p.eq);
     const blk = (l, x) => x ? '<h3>' + l + '</h3><div class="card"><p>' + esc(x) + '</p></div>' : '';
-    return '<button class="link" data-a="team" data-id="' + esc(p.eq) + '">‹ ' + esc(t ? t.nom : 'Équipe') + '</button><h2>' + esc(p.nom) + '</h2>'
+    const from = v.from && tbl(v.from);
+    return (from ? '<button class="link" data-a="table" data-id="' + esc(from.id) + '">‹ ' + esc(from.titre || 'Feuille de table') + '</button>' : '<button class="link" data-a="team" data-id="' + esc(p.eq) + '">‹ ' + esc(t ? t.nom : 'Équipe') + '</button>') + '<h2>' + esc(p.nom) + '</h2>'
     + (p.ident ? '<p class="mut">' + esc(p.ident) + '</p>' : '')
     + (p.ancien ? '<p class="mut">Ancien pseudo : ' + esc(p.ancien) + '</p>' : '')
     + (() => {
@@ -349,11 +355,20 @@ function viewHtml() {
     return '<button class="link" data-a="tables">‹ Toutes les feuilles</button><h2>' + esc(t.titre || 'Sans titre') + '</h2><p class="mut">' + fdate(t.date) + '</p>'
     + (isImg(t.photo) ? '<img class="sheet" data-a="zoom" alt="Feuille de table" src="' + esc(t.photo) + '"><p class="mut">Touche la photo pour l’agrandir.</p>' : '<p class="mut">Pas de photo sur cette feuille.</p>')
     + '<div class="acts"><button class="btn sec" data-a="rot" data-dir="-1">↺ Pivoter</button><button class="btn sec" data-a="rot" data-dir="1">Pivoter ↻</button></div>'
+    + seatsHtml(t)
     + '<h3>Notes rapides</h3><textarea id="f-qnote" style="min-height:64px" placeholder="Ex. S3 relance toujours en late position">' + esc(draft) + '</textarea>'
     + '<div class="acts"><button class="btn" data-a="addnote">Ajouter la note</button></div>'
     + ns.map(x => '<div class="card qn"><div><small class="mut">' + fdate(x.n.t) + '</small><p>' + esc(x.n.txt) + '</p></div><button class="link" data-a="delnote" data-i="' + x.i + '" aria-label="Supprimer la note">✕</button></div>').join('')
     + '<div class="acts"><button class="btn sec" data-a="edittable">Modifier le titre ou la photo</button><button class="btn sec dg" data-a="deltable">' + (armed === 'x' + t.id ? 'Confirmer la suppression ?' : 'Supprimer') + '</button></div>'
     + (v.zoom && isImg(t.photo) ? '<div class="ov"><button class="btn" data-a="unzoom">✕ Fermer</button><img alt="Feuille de table" src="' + esc(t.photo) + '"></div>' : '');
+  }
+  if (v.t === 'seats') {
+    const t = tbl(v.id) || {};
+    return '<button class="link" data-a="table" data-id="' + esc(v.id) + '">‹ Annuler</button><h2>Joueurs de la table</h2>'
+    + (v.busy ? '<p class="note" id="ocr">Lecture de la photo…</p>' : '<p class="mut">Vérifie les noms lus sur la photo : corrige un pseudo mal lu, ou supprime une ligne en trop avec ✕.</p>')
+    + (isImg(v.src || t.photo) && !v.busy ? '<div class="acts"><button class="btn sec" data-a="ocr">Relire la photo</button></div>' : '')
+    + (v.rows || []).map((r, i) => '<div class="card sr"><input class="sn" inputmode="numeric" data-si="' + i + '" data-sf="n" value="' + esc(r.n) + '" placeholder="N°" aria-label="Siège"><div style="flex:1;min-width:0"><input data-si="' + i + '" data-sf="txt" value="' + esc(r.txt) + '" aria-label="Nom lu"><small class="mut" id="sm-' + i + '">' + matchTxt(r.txt) + '</small></div><button class="link" data-a="delrow" data-i="' + i + '" aria-label="Supprimer la ligne">✕</button></div>').join('')
+    + (v.busy ? '' : '<div class="acts"><button class="btn sec" data-a="addrow">+ Ajouter une ligne</button><button class="btn" data-a="saveseats">Enregistrer</button></div>');
   }
   if (v.t === 'tableform') {
     const t = v.id ? tbl(v.id) || {} : {};
@@ -393,7 +408,78 @@ function render(top) {
   if (top) window.scrollTo(0, 0);
 }
 function go(v) { view = v; armed = null; note = ''; pendingPhoto = undefined; render(true) }
-function refresh() { if (['edit', 'teamform', 'bulk', 'code', 'tableform', 'import'].includes(view.t)) return; render() }
+function refresh() { if (['edit', 'teamform', 'bulk', 'code', 'tableform', 'import', 'seats'].includes(view.t)) return; render() }
+
+// ---- Lecture automatique des feuilles de table (Tesseract, directement dans le téléphone) ----
+const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+function lev(a, b) {
+  const m = a.length, n = b.length; if (!m) return n; if (!n) return m;
+  let p = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) { const c = [i]; for (let j = 1; j <= n; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c }
+  return p[n];
+}
+const sim = (a, b) => 1 - lev(a, b) / Math.max(a.length, b.length);
+// Retrouve la fiche correspondant à un nom lu sur la photo (pseudo ou ancien pseudo, avec tolérance aux fautes de lecture).
+function findPlayer(txt) {
+  const L = norm(txt); if (L.length < 2) return null;
+  const toks = String(txt).split(/[\s|;:,()\[\]/]+/).map(norm).filter(x => x.length >= 2);
+  const cands = new Set([L].concat(toks)); toks.forEach((x, i) => { if (toks[i + 1]) cands.add(x + toks[i + 1]) });
+  let best = null, bs = 0;
+  for (const p of players) for (const k of [p.nom].concat(splitList(p.ancien)).map(norm).filter(x => x.length >= 2)) {
+    let s = k.length >= 4 && L.includes(k) ? 0.95 : 0;
+    for (const c of cands) s = Math.max(s, sim(c, k));
+    if (s > bs) { bs = s; best = p }
+  }
+  return bs >= 0.8 ? best : null;
+}
+const matchTxt = txt => { const p = findPlayer(txt), t = p && team(p.eq); return p ? '→ ' + esc(p.nom) + (t ? ' · ' + esc(t.nom) : '') : 'Inconnu' };
+// Mots d'en-tête à ignorer quand ils commencent une ligne.
+const SKIP = /^(table|manche|siege|seat|place|joueurs?|pseudos?|equipes?|clubs?|date|cfepa|total|points?|pts|rang|nom|prenom|tournoi|championnat|poule|heure|niveau|blinds?)$/;
+function parseSeats(text) {
+  const out = [];
+  String(text || '').split(/\r?\n/).forEach(raw => {
+    let l = raw.replace(/[|_—–]+/g, ' ').replace(/\s+/g, ' ').trim(); if (!l) return;
+    let n = ''; const m = l.match(/^(?:si[eè]ge\s*|s)?(\d{1,2})[\s.):-]+(.+)$/i);
+    if (m && +m[1] >= 1 && +m[1] <= 12) { n = m[1]; l = m[2].trim() }
+    if ((l.match(/[a-zà-ÿ]/gi) || []).length < 3) return;
+    if (SKIP.test(norm(l.split(' ')[0])) && !findPlayer(l)) return;
+    out.push({ n, txt: l });
+  });
+  return out.slice(0, 20);
+}
+let tessP;
+const loadTess = () => tessP || (tessP = new Promise((ok, ko) => {
+  const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+  s.onload = () => ok(window.Tesseract); s.onerror = () => { tessP = null; ko(new Error('tesseract')) };
+  document.head.appendChild(s);
+}));
+async function runOcr(src) {
+  const id = view.id, t = tbl(id); src = src || (t && t.photo); if (!isImg(src)) return;
+  view = Object.assign({}, view, { busy: true, src }); note = ''; render();
+  try {
+    const T = await loadTess();
+    const r = await T.recognize(src, 'fra', { logger: m => { const el = $('#ocr'); if (el && m.status === 'recognizing text') el.textContent = 'Lecture de la photo… ' + Math.round(m.progress * 100) + ' %' } });
+    if (view.t !== 'seats' || view.id !== id) return;
+    const rows = parseSeats(r.data.text), k = rows.filter(x => findPlayer(x.txt)).length;
+    view = Object.assign({}, view, { busy: false, rows });
+    note = rows.length ? k + ' joueur' + (k > 1 ? 's' : '') + ' reconnu' + (k > 1 ? 's' : '') + ' sur ' + rows.length + ' ligne' + (rows.length > 1 ? 's' : '') + '.' : 'Aucun nom trouvé sur la photo. Essaie une photo plus nette et bien droite, ou ajoute les noms à la main.';
+  } catch (e) {
+    if (view.t !== 'seats') return;
+    view = Object.assign({}, view, { busy: false });
+    note = 'La lecture de la photo n’a pas marché (connexion ?). Réessaie, ou ajoute les noms à la main.';
+  }
+  render();
+}
+function seatsHtml(t) {
+  const rows = t.seats || [];
+  const btn = '<div class="acts"><button class="btn sec" data-a="seats">' + (rows.length ? 'Modifier la liste' : isImg(t.photo) ? 'Lire les joueurs sur la photo' : 'Ajouter les joueurs') + '</button></div>';
+  if (!rows.length) return '<h3>Joueurs de la table</h3>' + btn;
+  return '<h3>Joueurs de la table</h3><div class="rtw"><table class="rt st"><thead><tr><th>Siège</th><th>Joueur</th><th>Niveau</th></tr></thead><tbody>'
+    + rows.map(r => {
+      const p = findPlayer(r.txt), tt = p && team(p.eq);
+      return '<tr><td>' + esc(r.n || '–') + '</td><td>' + (p ? '<button class="link pl" data-a="player" data-id="' + esc(p.id) + '"><b>' + esc(p.nom) + '</b></button><br><small>' + esc((tt ? tt.nom + ' · ' : '') + (p.style || 'Inconnu')) + '</small>' : '<b>Inconnu</b><br><small>' + esc(r.txt) + '</small>') + '</td><td>' + (p ? pips(p.danger) : '') + '</td></tr>';
+    }).join('') + '</tbody></table></div>' + btn;
+}
 
 function listen() {
   unsubs.forEach(f => f()); unsubs = []; teams = []; players = []; tables = []; loaded = false;
@@ -421,7 +507,13 @@ document.addEventListener('change', async e => {
     $('#prev').innerHTML = avatar({ nom: $('#f-nom').value }, pendingPhoto);
   } catch (x) { note = 'Cette image n’a pas pu être lue, essaie une autre photo.'; render() }
 });
-document.addEventListener('input', e => { if (e.target.id === 'q') { q = e.target.value; renderList() } if (e.target.id === 'f-qnote') draft = e.target.value });
+document.addEventListener('input', e => { if (e.target.id === 'q') { q = e.target.value; renderList() } if (e.target.id === 'f-qnote') draft = e.target.value;
+  if (view.t === 'seats' && e.target.dataset && e.target.dataset.si != null) {
+    const r = (view.rows || [])[+e.target.dataset.si]; if (!r) return;
+    r[e.target.dataset.sf] = e.target.value;
+    if (e.target.dataset.sf === 'txt') { const m = $('#sm-' + e.target.dataset.si); if (m) m.innerHTML = matchTxt(e.target.value) }
+  }
+});
 
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-a]'); if (!b) return;
@@ -444,7 +536,17 @@ document.addEventListener('click', async e => {
   if (a === 'unzoom') { view = Object.assign({}, view, { zoom: false }); render(); return }
   if (a === 'home' || a === 'cancel') { go(view.t === 'edit' && view.id ? { t: 'player', id: view.id } : view.t === 'edit' ? { t: 'team', id: view.eq } : { t: 'home' }); return }
   if (a === 'team') { go({ t: 'team', id }); return }
-  if (a === 'player') { go({ t: 'player', id }); return }
+  if (a === 'player') { go({ t: 'player', id, from: view.t === 'table' ? view.id : undefined }); return }
+  if (a === 'seats') {
+    const t = tbl(view.id); if (!t) return;
+    const rows = (t.seats || []).map(r => ({ n: r.n || '', txt: r.txt || '' }));
+    go({ t: 'seats', id: t.id, rows });
+    if (!rows.length && isImg(t.photo)) runOcr(); else if (!rows.length) { view.rows = [{ n: '', txt: '' }]; render() }
+    return;
+  }
+  if (a === 'ocr') { runOcr(view.src); return }
+  if (a === 'addrow') { view.rows = (view.rows || []).concat([{ n: '', txt: '' }]); render(); return }
+  if (a === 'delrow') { view.rows.splice(+b.dataset.i, 1); render(); return }
   if (a === 'newteam') { go({ t: 'teamform' }); return }
   if (a === 'bulk') { go({ t: 'bulk' }); return }
   if (a === 'editteam') { go({ t: 'teamform', id: view.id }); return }
@@ -457,7 +559,15 @@ document.addEventListener('click', async e => {
       const data = { titre }; if (!view.id) data.date = Date.now();
       await setDoc(ref, data, { merge: true });
       if (pendingPhoto !== undefined) await setDoc(ref, { photo: pendingPhoto }, { merge: true });
-      draft = ''; go({ t: 'table', id: ref.id }); return;
+      draft = '';
+      const ph = pendingPhoto;
+      if (isImg(ph)) { go({ t: 'seats', id: ref.id, rows: [] }); runOcr(ph); return }
+      go({ t: 'table', id: ref.id }); return;
+    }
+    if (a === 'saveseats') {
+      const rows = (view.rows || []).map(r => ({ n: String(r.n || '').trim(), txt: String(r.txt || '').trim() })).filter(r => r.txt);
+      await setDoc(D('tables', view.id), { seats: rows }, { merge: true });
+      go({ t: 'table', id: view.id }); return;
     }
     if (a === 'addnote') {
       const txt = $('#f-qnote').value.trim(); if (!txt) { $('#f-qnote').focus(); return }
