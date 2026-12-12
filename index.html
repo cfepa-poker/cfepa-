@@ -471,7 +471,7 @@ const loadTess = () => tessP || (tessP = new Promise((ok, ko) => {
   document.head.appendChild(s);
 }));
 let workerP, ocrLabel = 'Lecture de la photo… ';
-const getWorker = () => workerP || (workerP = loadTess().then(T => T.createWorker('fra', 1, { logger: m => { const el = $('#ocr'); if (el && m.status === 'recognizing text') el.textContent = ocrLabel + Math.round(m.progress * 100) + ' %' } })).catch(e => { workerP = null; throw e }));
+const getWorker = () => workerP || (workerP = loadTess().then(T => T.createWorker('fra', 1, { logger: m => { const el = $('#ocr'); if (el && m.status === 'recognizing text') el.textContent = ocrLabel + Math.round(m.progress * 100) + ' %' } })).then(async w => { await w.setParameters({ tessedit_pageseg_mode: '3' }); return w }).catch(e => { workerP = null; throw e }));
 // Essaie la photo à l'endroit, puis tournée d'un quart de tour dans chaque sens, et garde la meilleure lecture.
 async function bestRead(src) {
   const w = await getWorker(), tries = [0, -1, 1];
