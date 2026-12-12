@@ -67,6 +67,11 @@ label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px}
 .sr small{display:block;margin-top:4px}
 .sn{width:58px;flex:none;text-align:center}
 .st td:nth-child(2){text-align:left}
+.rt td.snc{text-align:left;background:var(--bg);padding:8px}
+.sno{display:flex;justify-content:space-between;gap:8px;font-size:14px;margin:0 0 8px;white-space:pre-wrap}
+.sni{display:flex;gap:6px}
+.sni input{padding:8px 10px}
+.sni .btn{padding:8px 12px;flex:none}
 .link.pl{color:var(--tx);text-decoration:underline;padding:0;text-align:left}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--felt);outline-offset:2px}
 @media (prefers-color-scheme:dark){button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline-color:var(--ft)}}
@@ -140,7 +145,7 @@ const KEY = 'cfepa-code';
 // ESPACE : le dossier où sont rangées les fiches dans la base. NE PAS LE CHANGER, sinon les fiches semblent disparaître.
 const MDP = 'cfepa2000';
 const ESPACE = 'cfepa2000';
-let pendingPhoto, draft = '', code = null, teams = [], players = [], tables = [], view = {t:'home'}, q = '', loaded = false, armed = null, note = '', unsubs = [], timer = null;
+let sdraft = {}, pendingPhoto, draft = '', code = null, teams = [], players = [], tables = [], view = {t:'home'}, q = '', loaded = false, armed = null, note = '', unsubs = [], timer = null;
 
 try { code = localStorage.getItem(KEY) } catch (e) {}
 
@@ -304,6 +309,7 @@ function viewHtml() {
     + '<p><span class="tag">' + esc(p.style || 'Inconnu') + '</span> ' + pips(p.danger) + ' <span class="mut">' + esc(DNG[Math.min(+p.danger || 0, MAXN)]) + '</span></p>'
     + '<h3>Note principale</h3><div class="card"><p>' + (p.notes ? esc(p.notes) : '<span class="mut">Pas encore de note principale. Ajoute-la avec « Modifier la fiche ».</span>') + '</p></div>'
     + resHtml(p)
+    + tableNotesHtml(p)
     + blk('Points forts', p.forts) + blk('Faiblesses et tells', p.faibles)
     + (p.maj ? '<p class="mut">Modifié le ' + new Date(p.maj).toLocaleDateString('fr-FR') + '</p>' : '')
     + '<div class="acts"><button class="btn" data-a="editplayer">Modifier la fiche</button><button class="btn sec dg" data-a="delplayer">' + (armed === 'p' + p.id ? 'Confirmer la suppression ?' : 'Supprimer') + '</button></div>';
@@ -368,7 +374,8 @@ function viewHtml() {
     + (v.busy ? '<p class="note" id="ocr">Lecture de la photo…</p>' : '<p class="mut">Vérifie les noms lus sur la photo : corrige un pseudo mal lu, ou supprime une ligne en trop avec ✕.</p>')
     + (isImg(v.src || t.photo) && !v.busy ? '<div class="acts"><button class="btn sec" data-a="ocr">Relire la photo</button></div>' : '')
     + (v.rows || []).map((r, i) => '<div class="card sr"><input class="sn" inputmode="numeric" data-si="' + i + '" data-sf="n" value="' + esc(r.n) + '" placeholder="N°" aria-label="Siège"><div style="flex:1;min-width:0"><input data-si="' + i + '" data-sf="txt" value="' + esc(r.txt) + '" aria-label="Nom lu"><small class="mut" id="sm-' + i + '">' + matchTxt(r.txt, r.eq) + '</small></div><button class="link" data-a="delrow" data-i="' + i + '" aria-label="Supprimer la ligne">✕</button></div>').join('')
-    + (v.busy ? '' : '<div class="acts"><button class="btn sec" data-a="addrow">+ Ajouter une ligne</button><button class="btn" data-a="saveseats">Enregistrer</button></div>');
+    + (v.busy ? '' : '<div class="acts"><button class="btn sec" data-a="addrow">+ Ajouter une ligne</button><button class="btn" data-a="saveseats">Enregistrer</button></div>')
+    + '<p class="mut">Lecture v4</p>';
   }
   if (v.t === 'tableform') {
     const t = v.id ? tbl(v.id) || {} : {};
@@ -424,10 +431,10 @@ function findPlayer(txt, eqTxt) {
   const L = norm(txt); if (L.length < 2) return null;
   const E = norm(eqTxt);
   const toks = String(txt).split(/[\s|;:,()\[\]/]+/).map(norm).filter(x => x.length >= 2);
-  const cands = new Set([L].concat(toks)); toks.forEach((x, i) => { if (toks[i + 1]) cands.add(x + toks[i + 1]) });
+  const cands = new Set([L].concat(toks)); toks.forEach((x, i) => { if (toks[i + 1]) cands.add(x + toks[i + 1]); cands.add(toks.slice(0, i + 1).join('')) });
   let best = null, bs = 0;
   for (const p of players) for (const k of [p.nom].concat(splitList(p.ancien)).map(norm).filter(x => x.length >= 2)) {
-    let s = k.length >= 4 && L.includes(k) ? 0.95 : 0;
+    let s = 0;
     for (const c of cands) s = Math.max(s, sim(c, k));
     const tp = E.length >= 3 && team(p.eq); if (tp && sim(norm(tp.nom), E) >= 0.8) s += 0.05; // même équipe que sur la feuille : petit bonus
     if (s > bs) { bs = s; best = p }
@@ -438,6 +445,7 @@ const matchTxt = (txt, eq) => { const p = findPlayer(txt, eq), t = p && team(p.e
 // Lignes d'en-tête des feuilles CFEPA à ignorer, et mots qui ne sont pas des pseudos quand ils commencent une ligne.
 const HEAD = /\b(cfepa|manager|etape|classement)\b|^(table|siege|joueur)\b/;
 const SKIP = /^(table|manche|siege|seat|place|joueurs?|pseudos?|equipes?|clubs?|date|cfepa|total|points?|pts|rang|nom|prenom|tournoi|championnat|poule|heure|niveau|blinds?|serie)$/;
+const TEAMW = /\b(poker|club|amicale|association|asso|team|cercle)\b/i;
 // Si la ligne se termine par le nom d'une équipe connue, le sépare du pseudo.
 function cutTeam(l) {
   const w = l.split(' ');
@@ -456,7 +464,10 @@ function parseSeats(text) {
     // Format CFEPA : PSEUDO  4° Série (N)  ÉQUIPE
     let eq = '';
     const sp = l.split(/\s*\d?\s*[°º*o]?\s*s[ée]r[il1]e\b\s*(?:\([^)]*\)?)?\s*/i);
-    if (sp.length > 1) { l = sp[0].trim(); eq = sp.slice(1).join(' ').trim() } else [l, eq] = cutTeam(l);
+    if (sp.length > 1) { l = sp[0].trim(); eq = sp.slice(1).join(' ').trim() } else {
+      [l, eq] = cutTeam(l);
+      if (!eq && TEAMW.test(l) && !findPlayer(l)) return; // ligne qui ne contient qu'un nom d'équipe : ce n'est pas un siège
+    }
     if ((l.match(/[a-zà-ÿ]/gi) || []).length < 2) return;
     if (SKIP.test(norm(l.split(' ')[0])) && !findPlayer(l)) return;
     out.push({ n, txt: l, eq });
@@ -503,6 +514,16 @@ async function runOcr(src) {
   }
   render();
 }
+// Notes prises aux tables sur ce joueur (siège reconnu comme étant lui).
+function tableNotesHtml(p) {
+  const out = [];
+  tables.forEach(tb => (tb.seats || []).forEach(r => {
+    const m = findPlayer(r.txt, r.eq); if (!m || m.id !== p.id) return;
+    (tb.snotes || []).filter(x => String(x.s) === String(r.n)).forEach(x => out.push({ tb, x }));
+  }));
+  if (!out.length) return '';
+  return '<h3>Notes de table</h3>' + out.sort((a, b) => (b.x.t || 0) - (a.x.t || 0)).map(o => '<div class="card qn"><div><small class="mut">' + fdate(o.x.t) + ' · <button class="link" style="padding:0;font-size:13px" data-a="table" data-id="' + esc(o.tb.id) + '">' + esc(o.tb.titre || 'Feuille de table') + '</button></small><p>' + esc(o.x.txt) + '</p></div></div>').join('');
+}
 function seatsHtml(t) {
   const rows = t.seats || [];
   const btn = '<div class="acts"><button class="btn sec" data-a="seats">' + (rows.length ? 'Modifier la liste' : isImg(t.photo) ? 'Lire les joueurs sur la photo' : 'Ajouter les joueurs') + '</button></div>';
@@ -510,7 +531,11 @@ function seatsHtml(t) {
   return '<h3>Joueurs de la table</h3><div class="rtw"><table class="rt st"><thead><tr><th>Siège</th><th>Joueur</th><th>Niveau</th></tr></thead><tbody>'
     + rows.map(r => {
       const p = findPlayer(r.txt, r.eq), tt = p && team(p.eq);
-      return '<tr><td>' + esc(r.n || '–') + '</td><td>' + (p ? '<button class="link pl" data-a="player" data-id="' + esc(p.id) + '"><b>' + esc(p.nom) + '</b></button><br><small>' + esc((tt ? tt.nom + ' · ' : '') + (p.style || 'Inconnu')) + '</small>' : '<b>Inconnu</b><br><small>' + esc(r.txt + (r.eq ? ' · ' + r.eq : '')) + '</small>') + '</td><td>' + (p ? pips(p.danger) : '') + '</td></tr>';
+      const ns = (t.snotes || []).map((x, k) => ({ x, k })).filter(o => String(o.x.s) === String(r.n));
+      const notesRow = '<tr><td colspan="3" class="snc">'
+        + ns.map(o => '<div class="sno"><div><small class="mut">' + fdate(o.x.t) + '</small><br>' + esc(o.x.txt) + '</div><button class="link" data-a="delsnote" data-k="' + o.k + '" aria-label="Supprimer la note">✕</button></div>').join('')
+        + '<div class="sni"><input data-sn="' + esc(r.n) + '" value="' + esc(sdraft[t.id + '|' + r.n] || '') + '" placeholder="Note sur ce joueur…" autocomplete="off" aria-label="Note siège ' + esc(r.n) + '"><button class="btn sec" data-a="addsnote" data-s="' + esc(r.n) + '">Ajouter</button></div></td></tr>';
+      return '<tr><td>' + esc(r.n || '–') + '</td><td>' + (p ?'<button class="link pl" data-a="player" data-id="' + esc(p.id) + '"><b>' + esc(p.nom) + '</b></button><br><small>' + esc((tt ? tt.nom + ' · ' : '') + (p.style || 'Inconnu')) + '</small>' : '<b>Inconnu</b><br><small>' + esc(r.txt + (r.eq ? ' · ' + r.eq : '')) + '</small>') + '</td><td>' + (p ? pips(p.danger) : '') + '</td></tr>' + notesRow;
     }).join('') + '</tbody></table></div>' + btn;
 }
 
@@ -541,6 +566,7 @@ document.addEventListener('change', async e => {
   } catch (x) { note = 'Cette image n’a pas pu être lue, essaie une autre photo.'; render() }
 });
 document.addEventListener('input', e => { if (e.target.id === 'q') { q = e.target.value; renderList() } if (e.target.id === 'f-qnote') draft = e.target.value;
+  if (e.target.dataset && e.target.dataset.sn != null && view.t === 'table') sdraft[view.id + '|' + e.target.dataset.sn] = e.target.value;
   if (view.t === 'seats' && e.target.dataset && e.target.dataset.si != null) {
     const r = (view.rows || [])[+e.target.dataset.si]; if (!r) return;
     r[e.target.dataset.sf] = e.target.value;
@@ -607,6 +633,18 @@ document.addEventListener('click', async e => {
       draft = '';
       await updateDoc(D('tables', view.id), { notes: arrayUnion({ t: Date.now(), txt }) });
       render(); return;
+    }
+    if (a === 'addsnote') {
+      const sn = b.dataset.s, inp = document.querySelector('[data-sn="' + CSS.escape(sn) + '"]'), txt = inp ? inp.value.trim() : '';
+      if (!txt) { if (inp) inp.focus(); return }
+      delete sdraft[view.id + '|' + sn];
+      await updateDoc(D('tables', view.id), { snotes: arrayUnion({ s: sn, t: Date.now(), txt }) });
+      render(); return;
+    }
+    if (a === 'delsnote') {
+      const t = tbl(view.id), n = t && (t.snotes || [])[+b.dataset.k];
+      if (n && confirm('Supprimer cette note ?')) await updateDoc(D('tables', view.id), { snotes: arrayRemove(n) });
+      return;
     }
     if (a === 'delnote') {
       const t = tbl(view.id), n = t && (t.notes || [])[+b.dataset.i];
