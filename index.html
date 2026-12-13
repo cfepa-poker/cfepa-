@@ -72,6 +72,9 @@ label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px}
 .sni{display:flex;gap:6px}
 .sni input{padding:8px 10px}
 .sni .btn{padding:8px 12px;flex:none}
+.rt tr.bst td{opacity:.45}
+.rt tr.bst td b{text-decoration:line-through}
+.bb{display:block;margin:6px auto 0;font-size:12px;padding:4px 8px;border-radius:6px;border:1px solid var(--bd);background:var(--card);color:var(--tx);opacity:1}
 .link.pl{color:var(--tx);text-decoration:underline;padding:0;text-align:left}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--felt);outline-offset:2px}
 @media (prefers-color-scheme:dark){button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline-color:var(--ft)}}
@@ -375,7 +378,7 @@ function viewHtml() {
     + (isImg(v.src || t.photo) && !v.busy ? '<div class="acts"><button class="btn sec" data-a="ocr">Relire la photo</button></div>' : '')
     + (v.rows || []).map((r, i) => '<div class="card sr"><input class="sn" inputmode="numeric" data-si="' + i + '" data-sf="n" value="' + esc(r.n) + '" placeholder="N°" aria-label="Siège"><div style="flex:1;min-width:0"><input data-si="' + i + '" data-sf="txt" value="' + esc(r.txt) + '" aria-label="Nom lu"><small class="mut" id="sm-' + i + '">' + matchTxt(r.txt, r.eq) + '</small></div><button class="link" data-a="delrow" data-i="' + i + '" aria-label="Supprimer la ligne">✕</button></div>').join('')
     + (v.busy ? '' : '<div class="acts"><button class="btn sec" data-a="addrow">+ Ajouter une ligne</button><button class="btn" data-a="saveseats">Enregistrer</button></div>')
-    + '<p class="mut">Lecture v5</p>';
+    + '<p class="mut">Lecture v11</p>';
   }
   if (v.t === 'tableform') {
     const t = v.id ? tbl(v.id) || {} : {};
@@ -527,13 +530,19 @@ async function readCards(w, src, data, seats) {
 async function bestRead(src) {
   const w = await getWorker(), tries = [0, -1, 1];
   let best = null;
+  // 1) Capture d'écran avec « Siège N » : lecture en mode « texte épars », qui repère bien les cartes.
+  await w.setParameters({ tessedit_pageseg_mode: '11' });
+  try {
+    const { data } = await w.recognize(src, {}, { text: true, blocks: true });
+    const seats = findSeatWords(wordsOf(data));
+    if (seats) return await readCards(w, src, data, seats);
+  } finally { await w.setParameters({ tessedit_pageseg_mode: '3' }) }
+  // 2) Sinon, feuille de table papier (ancienne méthode).
   for (let i = 0; i < tries.length; i++) {
     ocrLabel = 'Lecture de la photo' + (i ? ' (essai ' + (i + 1) + '/3)' : '') + '… ';
     const el = $('#ocr'); if (el) el.textContent = ocrLabel;
     const img = tries[i] ? await rotateData(src, tries[i]) : src;
     const { data } = await w.recognize(img, {}, { text: true, blocks: true });
-    const seats = findSeatWords(wordsOf(data));
-    if (seats) return readCards(w, img, data, seats); // capture d'écran avec « Siège N »
     const txt = data.text || '', rows = parseSeats(txt), ser = (txt.match(/s[ée]r[il1]e/gi) || []).length;
     const sc = (data.confidence || 0) + 10 * ser + 10 * rows.filter(r => findPlayer(r.txt, r.eq)).length;
     if (!best || sc > best.sc) best = { sc, rows };
@@ -568,18 +577,21 @@ function tableNotesHtml(p) {
   if (!out.length) return '';
   return '<h3>Notes de table</h3>' + out.sort((a, b) => (b.x.t || 0) - (a.x.t || 0)).map(o => '<div class="card qn"><div><small class="mut">' + fdate(o.x.t) + ' · <button class="link" style="padding:0;font-size:13px" data-a="table" data-id="' + esc(o.tb.id) + '">' + esc(o.tb.titre || 'Feuille de table') + '</button></small><p>' + esc(o.x.txt) + '</p></div></div>').join('');
 }
+// Trie les sièges dans l'ordre (1, 2, 3…), les lignes sans numéro à la fin.
+const bySeat = (a, b) => { const x = parseInt(a.n, 10), y = parseInt(b.n, 10); return (isNaN(x) ? 99 : x) - (isNaN(y) ? 99 : y) };
 function seatsHtml(t) {
-  const rows = t.seats || [];
+  const rows = (t.seats || []).slice().sort(bySeat);
   const btn = '<div class="acts"><button class="btn sec" data-a="seats">' + (rows.length ? 'Modifier la liste' : isImg(t.photo) ? 'Lire les joueurs sur la photo' : 'Ajouter les joueurs') + '</button></div>';
   if (!rows.length) return '<h3>Joueurs de la table</h3>' + btn;
-  return '<h3>Joueurs de la table</h3><div class="rtw"><table class="rt st"><thead><tr><th>Siège</th><th>Joueur</th><th>Niveau</th></tr></thead><tbody>'
+  return '<h3>Joueurs de la table</h3><div class="rtw"><table class="rt st"><thead><tr><th>Siège</th><th>Joueur</th><th>Bust</th></tr></thead><tbody>'
     + rows.map((r, ri) => {
       const p = findPlayer(r.txt, r.eq), tt = p && team(p.eq);
       const ns = (t.snotes || []).map((x, k) => ({ x, k })).filter(o => String(o.x.s) === String(r.n));
       const notesRow = '<tr><td colspan="3" class="snc">'
         + ns.map(o => '<div class="sno"><div><small class="mut">' + fdate(o.x.t) + '</small><br>' + esc(o.x.txt) + '</div><button class="link" data-a="delsnote" data-k="' + o.k + '" aria-label="Supprimer la note">✕</button></div>').join('')
         + '<div class="sni"><input data-sn="' + esc(r.n) + '" value="' + esc(sdraft[t.id + '|' + r.n] || '') + '" placeholder="Note sur ce joueur…" autocomplete="off" aria-label="Note siège ' + esc(r.n) + '"><button class="btn sec" data-a="addsnote" data-s="' + esc(r.n) + '">Ajouter</button></div></td></tr>';
-      return '<tr><td>' + esc(r.n || '–') + '</td><td>' + (p ?'<button class="link pl" data-a="player" data-id="' + esc(p.id) + '"><b>' + esc(p.nom) + '</b></button><br><small>' + esc((tt ? tt.nom + ' · ' : '') + (p.style || 'Inconnu')) + '</small>' : '<b>Inconnu</b><br><small>' + esc(r.txt + (r.eq ? ' · ' + r.eq : '')) + '</small>') + '</td><td>' + (p ? pips(p.danger) : '') + '</td></tr>' + notesRow;
+      const bu = (t.busts || []).map(String).includes(String(r.n));
+      return '<tr' + (bu ? ' class="bst"' : '') + '><td>' + esc(r.n || '–') + (bu ? '<br><small>Bust</small>' : '') + '</td><td>' + (p ?'<button class="link pl" data-a="player" data-id="' + esc(p.id) + '"><b>' + esc(p.nom) + '</b></button><br><small>' + esc((tt ? tt.nom + ' · ' : '') + (p.style || 'Inconnu')) + '</small> ' + pips(p.danger) : '<b>Inconnu</b><br><small>' + esc(r.txt + (r.eq ? ' · ' + r.eq : '')) + '</small>') + '</td><td style="opacity:1"><button class="bb" style="margin:0" data-a="bust" data-s="' + esc(r.n) + '">' + (bu ? '↩' : '💥') + '</button></td></tr>' + notesRow;
     }).join('') + '</tbody></table></div>' + btn;
 }
 
@@ -668,7 +680,7 @@ document.addEventListener('click', async e => {
       go({ t: 'table', id: ref.id }); return;
     }
     if (a === 'saveseats') {
-      const rows = (view.rows || []).map(r => ({ n: String(r.n || '').trim(), txt: String(r.txt || '').trim(), eq: String(r.eq || '').trim() })).filter(r => r.txt);
+      const rows = (view.rows || []).map(r => ({ n: String(r.n || '').trim(), txt: String(r.txt || '').trim(), eq: String(r.eq || '').trim() })).filter(r => r.txt).sort(bySeat);
       await setDoc(D('tables', view.id), { seats: rows }, { merge: true });
       go({ t: 'table', id: view.id }); return;
     }
@@ -677,6 +689,12 @@ document.addEventListener('click', async e => {
       draft = '';
       await updateDoc(D('tables', view.id), { notes: arrayUnion({ t: Date.now(), txt }) });
       render(); return;
+    }
+    if (a === 'bust') {
+      const t = tbl(view.id), sn = String(b.dataset.s); if (!t) return;
+      const on = (t.busts || []).map(String).includes(sn);
+      await updateDoc(D('tables', view.id), { busts: on ? arrayRemove(sn) : arrayUnion(sn) });
+      return;
     }
     if (a === 'addsnote') {
       const sn = b.dataset.s, inp = document.querySelector('[data-sn="' + CSS.escape(sn) + '"]'), txt = inp ? inp.value.trim() : '';
