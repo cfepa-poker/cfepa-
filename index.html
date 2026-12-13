@@ -72,7 +72,8 @@ label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px}
 .sni{display:flex;gap:6px}
 .sni input{padding:8px 10px}
 .sni .btn{padding:8px 12px;flex:none}
-.rt tr.bst td{opacity:.45}
+.rt tr.bst td:not(.pc),.rt tr.bst .fade{opacity:.45}
+.pcw{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .rt tr.bst td b{text-decoration:line-through}
 .bb{display:block;margin:6px auto 0;font-size:12px;padding:4px 8px;border-radius:6px;border:1px solid var(--bd);background:var(--card);color:var(--tx);opacity:1}
 .link.pl{color:var(--tx);text-decoration:underline;padding:0;text-align:left}
@@ -378,7 +379,7 @@ function viewHtml() {
     + (isImg(v.src || t.photo) && !v.busy ? '<div class="acts"><button class="btn sec" data-a="ocr">Relire la photo</button></div>' : '')
     + (v.rows || []).map((r, i) => '<div class="card sr"><input class="sn" inputmode="numeric" data-si="' + i + '" data-sf="n" value="' + esc(r.n) + '" placeholder="N°" aria-label="Siège"><div style="flex:1;min-width:0"><input data-si="' + i + '" data-sf="txt" value="' + esc(r.txt) + '" aria-label="Nom lu"><small class="mut" id="sm-' + i + '">' + matchTxt(r.txt, r.eq) + '</small></div><button class="link" data-a="delrow" data-i="' + i + '" aria-label="Supprimer la ligne">✕</button></div>').join('')
     + (v.busy ? '' : '<div class="acts"><button class="btn sec" data-a="addrow">+ Ajouter une ligne</button><button class="btn" data-a="saveseats">Enregistrer</button></div>')
-    + '<p class="mut">Lecture v11</p>';
+    + '<p class="mut">Lecture v14</p>';
   }
   if (v.t === 'tableform') {
     const t = v.id ? tbl(v.id) || {} : {};
@@ -580,10 +581,11 @@ function tableNotesHtml(p) {
 // Trie les sièges dans l'ordre (1, 2, 3…), les lignes sans numéro à la fin.
 const bySeat = (a, b) => { const x = parseInt(a.n, 10), y = parseInt(b.n, 10); return (isNaN(x) ? 99 : x) - (isNaN(y) ? 99 : y) };
 function seatsHtml(t) {
-  const rows = (t.seats || []).slice().sort(bySeat);
+  const isB = r => (t.busts || []).map(String).includes(String(r.n));
+  const rows = (t.seats || []).slice().sort((x, y) => (isB(x) - isB(y)) || bySeat(x, y)); // bust en bas
   const btn = '<div class="acts"><button class="btn sec" data-a="seats">' + (rows.length ? 'Modifier la liste' : isImg(t.photo) ? 'Lire les joueurs sur la photo' : 'Ajouter les joueurs') + '</button></div>';
   if (!rows.length) return '<h3>Joueurs de la table</h3>' + btn;
-  return '<h3>Joueurs de la table</h3><div class="rtw"><table class="rt st"><thead><tr><th>Siège</th><th>Joueur</th><th>Bust</th></tr></thead><tbody>'
+  return '<h3>Joueurs de la table</h3><div class="rtw"><table class="rt st"><thead><tr><th>Siège</th><th>Joueur</th><th>Niveau</th></tr></thead><tbody>'
     + rows.map((r, ri) => {
       const p = findPlayer(r.txt, r.eq), tt = p && team(p.eq);
       const ns = (t.snotes || []).map((x, k) => ({ x, k })).filter(o => String(o.x.s) === String(r.n));
@@ -591,7 +593,7 @@ function seatsHtml(t) {
         + ns.map(o => '<div class="sno"><div><small class="mut">' + fdate(o.x.t) + '</small><br>' + esc(o.x.txt) + '</div><button class="link" data-a="delsnote" data-k="' + o.k + '" aria-label="Supprimer la note">✕</button></div>').join('')
         + '<div class="sni"><input data-sn="' + esc(r.n) + '" value="' + esc(sdraft[t.id + '|' + r.n] || '') + '" placeholder="Note sur ce joueur…" autocomplete="off" aria-label="Note siège ' + esc(r.n) + '"><button class="btn sec" data-a="addsnote" data-s="' + esc(r.n) + '">Ajouter</button></div></td></tr>';
       const bu = (t.busts || []).map(String).includes(String(r.n));
-      return '<tr' + (bu ? ' class="bst"' : '') + '><td>' + esc(r.n || '–') + (bu ? '<br><small>Bust</small>' : '') + '</td><td>' + (p ?'<button class="link pl" data-a="player" data-id="' + esc(p.id) + '"><b>' + esc(p.nom) + '</b></button><br><small>' + esc((tt ? tt.nom + ' · ' : '') + (p.style || 'Inconnu')) + '</small> ' + pips(p.danger) : '<b>Inconnu</b><br><small>' + esc(r.txt + (r.eq ? ' · ' + r.eq : '')) + '</small>') + '</td><td style="opacity:1"><button class="bb" style="margin:0" data-a="bust" data-s="' + esc(r.n) + '">' + (bu ? '↩' : '💥') + '</button></td></tr>' + notesRow;
+      return '<tr' + (bu ? ' class="bst"' : '') + '><td>' + esc(r.n || '–') + (bu ? '<br><small>Bust</small>' : '') + '</td><td class="pc"><div class="pcw"><div class="fade">' + (p ?'<button class="link pl" data-a="player" data-id="' + esc(p.id) + '"><b>' + esc(p.nom) + '</b></button><br><small>' + esc((tt ? tt.nom + ' · ' : '') + (p.style || 'Inconnu')) + '</small>' : '<b>Inconnu</b><br><small>' + esc(r.txt + (r.eq ? ' · ' + r.eq : '')) + '</small>') + '</div><button class="bb" style="margin:0;flex:none" data-a="bust" data-s="' + esc(r.n) + '">' + (bu ? '↩' : 'Bust') + '</button></div></td><td>' + (p ? pips(p.danger) : '') + '</td></tr>' + notesRow;
     }).join('') + '</tbody></table></div>' + btn;
 }
 
