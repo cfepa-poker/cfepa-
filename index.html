@@ -121,7 +121,7 @@ function resRow(r, b) {
 }
 function resHtml(p) {
   const rows = SAIS.map(([k, l, b]) => ({ k, l, b, r: resRow((p.res || {})[k], b) }));
-  if (!rows.some(x => x.r.place != null || x.r.pts != null || x.r.joues != null)) return '<h3>Résultats</h3><div class="card"><p><span class="mut">Pas encore de résultats. Ajoute-les avec « Modifier la fiche ».</span></p></div>';
+  if (!rows.some(x => x.r.place != null || x.r.pts != null || x.r.joues != null)) return '<h3>Résultats</h3><div class="card"><p><span class="mut">Pas encore de résultats.</span></p></div>';
   const wavg = f => { let s = 0, w = 0; rows.forEach(x => { const v = x.r[f]; if (v != null) { const j = x.r.joues > 0 ? x.r.joues : 1; s += v * j; w += j } }); return w ? s / w : null };
   const tj = rows.reduce((a, x) => a + (x.r.joues || 0), 0);
   const mlines = SAIS.filter(x => x[2]).map(([k, l, b]) => {
@@ -147,7 +147,11 @@ function resForm(p) {
 const KEY = 'cfepa-code';
 // MDP : le mot de passe, modifiable librement.
 // ESPACE : le dossier où sont rangées les fiches dans la base. NE PAS LE CHANGER, sinon les fiches semblent disparaître.
-const MDP = 'cfepa2000';
+const MDP = 'cfepa2000';      // équipe : voit les fiches, ne peut pas les modifier
+const MDPA = 'cfepaadmin';    // admin : peut tout modifier
+const isAdmin = () => code === MDPA;
+// Actions réservées aux admins (création, modification, suppression d'équipes et de fiches).
+const ADMIN_ONLY = new Set(['newteam','bulk','editteam','newplayer','editplayer','saveteam','savebulk','importview','importgo','mergeplayer','moveplayer','saveplayer','delplayer','delteam']);
 const ESPACE = 'cfepa2000';
 let sdraft = {}, pendingPhoto, draft = '', code = null, teams = [], players = [], tables = [], view = {t:'home'}, q = '', loaded = false, armed = null, note = '', unsubs = [], timer = null;
 
@@ -285,15 +289,15 @@ function viewHtml() {
   }
   if (v.t === 'home') {
     return tabs('home') + '<input id="q" type="search" placeholder="Chercher une équipe ou un joueur" value="' + esc(q) + '">'
-    + '<div class="acts"><button class="btn" data-a="newteam">+ Équipe</button></div>'
+    + (isAdmin() ? '<div class="acts"><button class="btn" data-a="newteam">+ Équipe</button></div>' : '')
     + '<div id="list"></div>'
-    + '';
+    + '<p class="mut" style="margin-top:24px">' + (isAdmin() ? 'Mode admin' : 'Mode lecture : les fiches ne sont pas modifiables') + ' · <button class="link" style="text-decoration:underline" data-a="changecode">Changer de mot de passe</button></p>';
   }
   if (v.t === 'team') {
     const t = team(v.id); if (!t) return '<button class="link" data-a="home">‹ Retour</button><p class="mut">Cette équipe n’existe plus.</p>';
     const pl = players.filter(p => p.eq === t.id).sort(byNom);
     return '<button class="link" data-a="home">‹ Toutes les équipes</button><div class="who" style="margin:10px 0 4px;gap:14px">' + (typeof t.photo === 'string' && t.photo.startsWith('data:image/') ? '<img class="av" style="width:64px;height:64px" alt="Photo de ' + esc(t.nom) + '" src="' + esc(t.photo) + '">' : '') + '<h2 style="margin:0">' + esc(t.nom) + '</h2></div>'
-    + '<div class="acts"><button class="btn" data-a="newplayer">+ Joueur</button><button class="btn sec" data-a="editteam">Modifier</button><button class="btn sec dg" data-a="delteam">' + (armed === 't' + t.id ? 'Confirmer la suppression ?' : 'Supprimer') + '</button></div>'
+    + (isAdmin() ? '<div class="acts"><button class="btn" data-a="newplayer">+ Joueur</button><button class="btn sec" data-a="editteam">Modifier</button><button class="btn sec dg" data-a="delteam">' + (armed === 't' + t.id ? 'Confirmer la suppression ?' : 'Supprimer') + '</button></div>' : '')
     + (pl.length ? pl.map(p => prow(p, true)).join('') : '<p class="mut">Aucun joueur dans cette équipe. Ajoute le premier avec « + Joueur ».</p>');
   }
   if (v.t === 'player') {
@@ -311,12 +315,12 @@ function viewHtml() {
     })()
     + (typeof p.photo === 'string' && p.photo.startsWith('data:image/') ? '<img class="portrait" alt="Photo de ' + esc(p.nom) + '" src="' + esc(p.photo) + '">' : '')
     + '<p><span class="tag">' + esc(p.style || 'Inconnu') + '</span> ' + pips(p.danger) + ' <span class="mut">' + esc(DNG[Math.min(+p.danger || 0, MAXN)]) + '</span></p>'
-    + '<h3>Note principale</h3><div class="card"><p>' + (p.notes ? esc(p.notes) : '<span class="mut">Pas encore de note principale. Ajoute-la avec « Modifier la fiche ».</span>') + '</p></div>'
+    + '<h3>Note principale</h3><div class="card"><p>' + (p.notes ? esc(p.notes) : '<span class="mut">Pas encore de note principale.</span>') + '</p></div>'
     + resHtml(p)
     + tableNotesHtml(p)
     + blk('Points forts', p.forts) + blk('Faiblesses et tells', p.faibles)
     + (p.maj ? '<p class="mut">Modifié le ' + new Date(p.maj).toLocaleDateString('fr-FR') + '</p>' : '')
-    + '<div class="acts"><button class="btn" data-a="editplayer">Modifier la fiche</button><button class="btn sec dg" data-a="delplayer">' + (armed === 'p' + p.id ? 'Confirmer la suppression ?' : 'Supprimer') + '</button></div>';
+    + (isAdmin() ? '<div class="acts"><button class="btn" data-a="editplayer">Modifier la fiche</button><button class="btn sec dg" data-a="delplayer">' + (armed === 'p' + p.id ? 'Confirmer la suppression ?' : 'Supprimer') + '</button></div>' : '');
   }
   if (v.t === 'edit') {
     const p = v.id ? player(v.id) || {} : {};
@@ -379,7 +383,7 @@ function viewHtml() {
     + (isImg(v.src || t.photo) && !v.busy ? '<div class="acts"><button class="btn sec" data-a="ocr">Relire la photo</button></div>' : '')
     + (v.rows || []).map((r, i) => '<div class="card sr"><input class="sn" inputmode="numeric" data-si="' + i + '" data-sf="n" value="' + esc(r.n) + '" placeholder="N°" aria-label="Siège"><div style="flex:1;min-width:0"><input data-si="' + i + '" data-sf="txt" value="' + esc(r.txt) + '" aria-label="Nom lu"><small class="mut" id="sm-' + i + '">' + matchTxt(r.txt, r.eq) + '</small></div><button class="link" data-a="delrow" data-i="' + i + '" aria-label="Supprimer la ligne">✕</button></div>').join('')
     + (v.busy ? '' : '<div class="acts"><button class="btn sec" data-a="addrow">+ Ajouter une ligne</button><button class="btn" data-a="saveseats">Enregistrer</button></div>')
-    + '<p class="mut">Lecture v14</p>';
+    + '<p class="mut">Lecture v15</p>';
   }
   if (v.t === 'tableform') {
     const t = v.id ? tbl(v.id) || {} : {};
@@ -635,9 +639,10 @@ document.addEventListener('input', e => { if (e.target.id === 'q') { q = e.targe
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-a]'); if (!b) return;
   const a = b.dataset.a, id = b.dataset.id;
+  if (ADMIN_ONLY.has(a) && !isAdmin()) { note = 'Seuls les admins peuvent modifier les fiches.'; render(); return }
   if (a === 'savecode') {
     const c = $('#f-code').value.trim();
-    if (c !== MDP) { note = 'Mot de passe incorrect'; render(); return }
+    if (c !== MDP && c !== MDPA) { note = 'Mot de passe incorrect'; render(); return }
     code = c; try { localStorage.setItem(KEY, c) } catch (x) {}
     note = ''; listen(); go({ t: 'home' }); return;
   }
@@ -797,7 +802,7 @@ document.addEventListener('click', async e => {
   } catch (x) { err(x); render() }
 });
 
-if (code === MDP) { listen(); render() }
+if (code === MDP || code === MDPA) { listen(); render() }
 else { view = { t: 'code' }; render() }
 </script>
 </body>
