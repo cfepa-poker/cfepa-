@@ -58,6 +58,7 @@ label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px}
 .tab{flex:1;background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:10px;font:inherit;font-weight:600}
 .tab.on{background:var(--felt);color:var(--ft);border-color:var(--felt)}
 .sheet{width:100%;border-radius:10px;border:1px solid var(--bd);display:block;margin:8px 0}
+.sheet.thumb{width:auto;max-width:110px;max-height:140px;object-fit:cover;object-position:top}
 .ov{position:fixed;inset:0;background:#000;overflow:auto;z-index:10}
 .ov img{width:220%;max-width:none;display:block}
 .ov button{position:fixed;top:12px;right:12px;z-index:11}
@@ -367,7 +368,7 @@ function viewHtml() {
     const t = tbl(v.id); if (!t) return '<button class="link" data-a="tables">‹ Retour</button><p class="mut">Cette feuille n’existe plus.</p>';
     const ns = (t.notes || []).map((n, i) => ({ n, i })).reverse();
     return '<button class="link" data-a="tables">‹ Toutes les feuilles</button><h2>' + esc(t.titre || 'Sans titre') + '</h2><p class="mut">' + fdate(t.date) + '</p>'
-    + (isImg(t.photo) ? '<img class="sheet" data-a="zoom" alt="Feuille de table" src="' + esc(t.photo) + '"><p class="mut">Touche la photo pour l’agrandir.</p>' : '<p class="mut">Pas de photo sur cette feuille.</p>')
+    + (isImg(t.photo) ? '<div class="who" style="align-items:flex-start"><img class="sheet thumb" data-a="zoom" alt="Feuille de table" src="' + esc(t.photo) + '"><p class="mut" style="margin:8px 0">Touche la photo pour l’agrandir.</p></div>' : '<p class="mut">Pas de photo sur cette feuille.</p>')
     + '<div class="acts"><button class="btn sec" data-a="rot" data-dir="-1">↺ Pivoter</button><button class="btn sec" data-a="rot" data-dir="1">Pivoter ↻</button></div>'
     + seatsHtml(t)
     + '<h3>Notes rapides</h3><textarea id="f-qnote" style="min-height:64px" placeholder="Ex. S3 relance toujours en late position">' + esc(draft) + '</textarea>'
@@ -383,7 +384,7 @@ function viewHtml() {
     + (isImg(v.src || t.photo) && !v.busy ? '<div class="acts"><button class="btn sec" data-a="ocr">Relire la photo</button></div>' : '')
     + (v.rows || []).map((r, i) => '<div class="card sr"><input class="sn" inputmode="numeric" data-si="' + i + '" data-sf="n" value="' + esc(r.n) + '" placeholder="N°" aria-label="Siège"><div style="flex:1;min-width:0"><input data-si="' + i + '" data-sf="txt" value="' + esc(r.txt) + '" aria-label="Nom lu"><small class="mut" id="sm-' + i + '">' + matchTxt(r.txt, r.eq) + '</small></div><button class="link" data-a="delrow" data-i="' + i + '" aria-label="Supprimer la ligne">✕</button></div>').join('')
     + (v.busy ? '' : '<div class="acts"><button class="btn sec" data-a="addrow">+ Ajouter une ligne</button><button class="btn" data-a="saveseats">Enregistrer</button></div>')
-    + '<p class="mut">Lecture v15</p>';
+    + '<p class="mut">Lecture v16</p>';
   }
   if (v.t === 'tableform') {
     const t = v.id ? tbl(v.id) || {} : {};
