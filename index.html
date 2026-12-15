@@ -152,7 +152,7 @@ const MDP = 'cfepa2000';      // équipe : voit les fiches, ne peut pas les modi
 const MDPA = 'cfepaadmin';    // admin : peut tout modifier
 const isAdmin = () => code === MDPA;
 // Actions réservées aux admins (création, modification, suppression d'équipes et de fiches).
-const ADMIN_ONLY = new Set(['newteam','bulk','editteam','newplayer','editplayer','saveteam','savebulk','importview','importgo','mergeplayer','moveplayer','saveplayer','delplayer','delteam']);
+const ADMIN_ONLY = new Set(['newteam','bulk','editteam','newplayer','editplayer','saveteam','savebulk','importview','importgo','mergeplayer','moveplayer','saveplayer','delplayer','delteam','delpnote']);
 const ESPACE = 'cfepa2000';
 let sdraft = {}, pendingPhoto, draft = '', code = null, teams = [], players = [], tables = [], view = {t:'home'}, q = '', loaded = false, armed = null, note = '', unsubs = [], timer = null;
 
@@ -205,6 +205,7 @@ function mergeFiches(a, b) {
     maj: Date.now()
   };
   if (!a.photo && b.photo) patch.photo = b.photo;
+  if ((b.tnotes || []).length) patch.tnotes = (a.tnotes || []).concat(b.tnotes);
   return patch;
 }
 const fdate = ms => ms ? new Date(ms).toLocaleDateString('fr-FR') + ' ' + new Date(ms).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
@@ -325,7 +326,11 @@ function viewHtml() {
   }
   if (v.t === 'edit') {
     const p = v.id ? player(v.id) || {} : {};
+    const nn = v.id ? playerTableNotes(p).length : 0;
     return '<button class="link" data-a="cancel">‹ Annuler</button><h2>' + (v.id ? 'Modifier la fiche' : 'Nouveau joueur') + '</h2>'
+    + (v.id ? '<div class="tabs"><button class="tab on" data-a="etab" data-tab="fiche">Fiche</button><button class="tab" data-a="etab" data-tab="notes">Notes de table (' + nn + ')</button></div>'
+      + '<div id="et-notes" hidden>' + editNotesHtml(p) + '</div>' : '')
+    + '<div id="et-fiche">'
     + '<label for="f-nom">Pseudo</label><input id="f-nom" value="' + esc(v.id ? p.nom : v.nom) + '" autocomplete="off">'
     + '<label for="f-ancien">Ancien pseudo</label><input id="f-ancien" value="' + esc(p.ancien) + '" autocomplete="off">'
     + '<label for="f-ident">Nom, prénom</label><input id="f-ident" value="' + esc(p.ident) + '" autocomplete="off">'
@@ -356,7 +361,8 @@ function viewHtml() {
       return '<h3>Fusionner avec une autre fiche</h3><p class="mut">Utile quand un joueur a changé de pseudo : la fiche ouverte (« ' + esc(cur.nom || '') + ' ») est conservée, l’autre est supprimée après avoir été regroupée dedans. Son pseudo devient un « Ancien pseudo ». Enregistre d’abord tes modifications ci-dessus.</p>'
         + '<select id="f-mergewith">' + opts + '</select>'
         + '<div class="acts"><button class="btn sec dg" data-a="mergeplayer">Fusionner les deux fiches</button></div>';
-    })() : '');
+    })() : '')
+    + '</div>';
   }
   if (v.t === 'tables') {
     const ts = tables.slice().sort((a, b) => (b.date || 0) - (a.date || 0));
@@ -574,14 +580,28 @@ async function runOcr(src) {
   render();
 }
 // Notes prises aux tables sur ce joueur (siège reconnu comme étant lui).
-function tableNotesHtml(p) {
+function playerTableNotes(p) {
   const out = [];
   tables.forEach(tb => (tb.seats || []).forEach(r => {
     const m = findPlayer(r.txt, r.eq); if (!m || m.id !== p.id) return;
-    (tb.snotes || []).filter(x => String(x.s) === String(r.n)).forEach(x => out.push({ tb, x }));
+    (tb.snotes || []).forEach((x, k) => { if (String(x.s) === String(r.n)) out.push({ tb, x, k }) });
   }));
+  // Notes gardées sur la fiche quand leur feuille de table a été supprimée.
+  (p.tnotes || []).forEach((x, i) => {
+    if (!out.some(o => o.x.t === x.t && o.x.txt === x.txt)) out.push({ tb: { titre: x.src }, x, arc: i });
+  });
+  return out.sort((a, b) => (b.x.t || 0) - (a.x.t || 0));
+}
+// Onglet « Notes de table » dans « Modifier la fiche » (avec suppression).
+function editNotesHtml(p) {
+  const out = playerTableNotes(p);
+  if (!out.length) return '<p class="mut">Aucune note de table sur ce joueur pour l’instant. Les notes ajoutées sur une feuille de table apparaîtront ici.</p>';
+  return out.map(o => '<div class="card qn"><div><small class="mut">' + fdate(o.x.t) + ' · ' + esc(o.tb.titre || 'Feuille de table') + '</small><p>' + esc(o.x.txt) + '</p></div><button class="link" data-a="delpnote"' + (o.arc != null ? ' data-arc="' + o.arc + '"' : ' data-tb="' + esc(o.tb.id) + '" data-k="' + o.k + '"') + ' aria-label="Supprimer la note">✕</button></div>').join('');
+}
+function tableNotesHtml(p) {
+  const out = playerTableNotes(p);
   if (!out.length) return '';
-  return '<h3>Notes de table</h3>' + out.sort((a, b) => (b.x.t || 0) - (a.x.t || 0)).map(o => '<div class="card qn"><div><small class="mut">' + fdate(o.x.t) + ' · <button class="link" style="padding:0;font-size:13px" data-a="table" data-id="' + esc(o.tb.id) + '">' + esc(o.tb.titre || 'Feuille de table') + '</button></small><p>' + esc(o.x.txt) + '</p></div></div>').join('');
+  return '<h3>Notes de table</h3>' + out.map(o => '<div class="card qn"><div><small class="mut">' + fdate(o.x.t) + ' · ' + (o.tb.id ? '<button class="link" style="padding:0;font-size:13px" data-a="table" data-id="' + esc(o.tb.id) + '">' + esc(o.tb.titre || 'Feuille de table') + '</button>' : esc(o.tb.titre || 'Feuille supprimée')) + '</small><p>' + esc(o.x.txt) + '</p></div></div>').join('');
 }
 // Trie les sièges dans l'ordre (1, 2, 3…), les lignes sans numéro à la fin.
 const bySeat = (a, b) => { const x = parseInt(a.n, 10), y = parseInt(b.n, 10); return (isNaN(x) ? 99 : x) - (isNaN(y) ? 99 : y) };
@@ -649,6 +669,12 @@ document.addEventListener('click', async e => {
   }
   if (a === 'rmphoto') { pendingPhoto = ''; $('#prev').innerHTML = avatar({ nom: $('#f-nom').value }, ''); $('#f-photo').value = ''; return }
   if (a === 'changecode') { go({ t: 'code' }); return }
+  if (a === 'etab') {
+    const n = b.dataset.tab === 'notes';
+    $('#et-notes').hidden = !n; $('#et-fiche').hidden = n;
+    document.querySelectorAll('[data-a="etab"]').forEach(x => x.classList.toggle('on', x === b));
+    return;
+  }
   if (a === 'cancel' && view.t === 'tableform') { go(view.id ? { t: 'table', id: view.id } : { t: 'tables' }); return }
   if (a === 'tables') { go({ t: 'tables' }); return }
   if (a === 'importview') { go({ t: 'import', eq: view.id }); return }
@@ -716,6 +742,18 @@ document.addEventListener('click', async e => {
       if (n && confirm('Supprimer cette note ?')) await updateDoc(D('tables', view.id), { snotes: arrayRemove(n) });
       return;
     }
+    if (a === 'delpnote') {
+      const pp = player(view.id), arc = b.dataset.arc != null;
+      const t = !arc && tbl(b.dataset.tb), n = arc ? pp && (pp.tnotes || [])[+b.dataset.arc] : t && (t.snotes || [])[+b.dataset.k];
+      if (n && confirm('Supprimer cette note ?')) {
+        if (arc) await updateDoc(D('joueurs', pp.id), { tnotes: arrayRemove(n) });
+        else await updateDoc(D('tables', t.id), { snotes: arrayRemove(n) });
+        const p = player(view.id), box = $('#et-notes');
+        if (p && box) box.innerHTML = editNotesHtml(p);
+        const tb = document.querySelector('[data-tab="notes"]'); if (p && tb) tb.textContent = 'Notes de table (' + playerTableNotes(p).length + ')';
+      }
+      return;
+    }
     if (a === 'delnote') {
       const t = tbl(view.id), n = t && (t.notes || [])[+b.dataset.i];
       if (n) await updateDoc(D('tables', view.id), { notes: arrayRemove(n) });
@@ -728,6 +766,13 @@ document.addEventListener('click', async e => {
     }
     if (a === 'deltable') {
       if (armed !== 'x' + view.id) { armed = 'x' + view.id; render(); return }
+      const t = tbl(view.id), keep = {};
+      if (t) (t.seats || []).forEach(r => {
+        const m = findPlayer(r.txt, r.eq); if (!m) return;
+        (t.snotes || []).filter(x => String(x.s) === String(r.n)).forEach(x => (keep[m.id] = keep[m.id] || []).push({ t: x.t, txt: x.txt, src: t.titre || 'Feuille de table' }));
+      });
+      // On recopie d'abord les notes dans les fiches joueurs, puis on supprime la feuille.
+      for (const pid of Object.keys(keep)) await updateDoc(D('joueurs', pid), { tnotes: arrayUnion(...keep[pid]) });
       await deleteDoc(D('tables', view.id)); go({ t: 'tables' }); return;
     }
     if (a === 'saveteam') {
