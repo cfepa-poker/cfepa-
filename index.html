@@ -89,6 +89,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 <main id="app"></main>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 import { getFirestore, collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, arrayUnion, arrayRemove } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -99,7 +100,9 @@ const firebaseConfig = {
   messagingSenderId: "982006318328",
   appId: "1:982006318328:web:f4308a1847578f8679670d"
 };
-const db = getFirestore(initializeApp(firebaseConfig));
+const fbApp = initializeApp(firebaseConfig);
+const db = getFirestore(fbApp);
+const auth = getAuth(fbApp);
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -147,18 +150,18 @@ function resForm(p) {
         + Array.from({ length: 10 }, (_, i) => '<div><label>M' + (i + 1) + '</label><input inputmode="decimal" autocomplete="off" data-rsm="' + k + '" data-rm="' + i + '" value="' + esc((r.m || [])[i]) + '"></div>').join('') + '</div>' : '');
     }).join('');
 }
-const KEY = 'cfepa-code';
-// MDP : le mot de passe, modifiable librement.
+// Connexion : les mots de passe ne sont plus dans le code, ils sont vérifiés par Firebase Authentication.
+// Pour changer un mot de passe : console Firebase > Authentication > Utilisateurs.
+const EMAIL_EQ = 'equipe@cfepa-poker.fr';   // équipe : voit les fiches, ne peut pas les modifier
+const EMAIL_ADM = 'admin@cfepa-poker.fr';   // admin : peut tout modifier
 // ESPACE : le dossier où sont rangées les fiches dans la base. NE PAS LE CHANGER, sinon les fiches semblent disparaître.
-const MDP = 'cfepa2000';      // équipe : voit les fiches, ne peut pas les modifier
-const MDPA = 'cfepaadmin';    // admin : peut tout modifier
-const isAdmin = () => code === MDPA;
+const isAdmin = () => !!(auth.currentUser && auth.currentUser.email === EMAIL_ADM);
 // Actions réservées aux admins (création, modification, suppression d'équipes et de fiches).
 const ADMIN_ONLY = new Set(['newteam','bulk','editteam','newplayer','editplayer','saveteam','savebulk','importview','importgo','mergeplayer','moveplayer','saveplayer','delplayer','delteam','delpnote']);
 const ESPACE = 'cfepa2000';
 let sdraft = {}, pendingPhoto, draft = '', code = null, teams = [], players = [], tables = [], view = {t:'home'}, q = '', loaded = false, armed = null, note = '', unsubs = [], timer = null;
 
-try { code = localStorage.getItem(KEY) } catch (e) {}
+try { localStorage.removeItem('cfepa-code') } catch (e) {} // ancien système, plus utilisé
 
 const C = n => collection(db, 'teams', ESPACE, n);
 const D = (n, id) => doc(db, 'teams', ESPACE, n, id);
@@ -664,13 +667,18 @@ document.addEventListener('click', async e => {
   const a = b.dataset.a, id = b.dataset.id;
   if (ADMIN_ONLY.has(a) && !isAdmin()) { note = 'Seuls les admins peuvent modifier les fiches.'; render(); return }
   if (a === 'savecode') {
-    const c = $('#f-code').value.trim();
-    if (c !== MDP && c !== MDPA) { note = 'Mot de passe incorrect'; render(); return }
-    code = c; try { localStorage.setItem(KEY, c) } catch (x) {}
-    note = ''; listen(); go({ t: 'home' }); return;
+    const c = $('#f-code').value.trim(); if (!c) return;
+    b.disabled = true; b.textContent = 'Connexion…';
+    // On essaie le compte équipe, puis le compte admin. onAuthStateChanged ouvre ensuite le site.
+    try { await signInWithEmailAndPassword(auth, EMAIL_EQ, c) }
+    catch (x1) {
+      try { await signInWithEmailAndPassword(auth, EMAIL_ADM, c) }
+      catch (x2) { note = x2 && x2.code === 'auth/too-many-requests' ? 'Trop d’essais, attends quelques minutes.' : 'Mot de passe incorrect'; render() }
+    }
+    return;
   }
   if (a === 'rmphoto') { pendingPhoto = ''; $('#prev').innerHTML = avatar({ nom: $('#f-nom').value }, ''); $('#f-photo').value = ''; return }
-  if (a === 'changecode') { go({ t: 'code' }); return }
+  if (a === 'changecode') { await signOut(auth); return }
   if (a === 'etab') {
     const n = b.dataset.tab === 'notes';
     $('#et-notes').hidden = !n; $('#et-fiche').hidden = n;
@@ -850,8 +858,11 @@ document.addEventListener('click', async e => {
   } catch (x) { err(x); render() }
 });
 
-if (code === MDP || code === MDPA) { listen(); render() }
-else { view = { t: 'code' }; render() }
+// Le site s'ouvre quand Firebase confirme la connexion (le téléphone reste connecté).
+onAuthStateChanged(auth, user => {
+  if (user) { note = ''; listen(); view = { t: 'home' }; render() }
+  else { unsubs.forEach(f => f()); unsubs = []; teams = []; players = []; tables = []; view = { t: 'code' }; render() }
+});
 </script>
 </body>
 </html>
