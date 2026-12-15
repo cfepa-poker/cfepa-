@@ -367,7 +367,7 @@ function viewHtml() {
   if (v.t === 'tables') {
     const ts = tables.slice().sort((a, b) => (b.date || 0) - (a.date || 0));
     return tabs('tables') + '<div class="acts"><button class="btn" data-a="newtable">+ Feuille de table</button></div>'
-    + (ts.length ? ts.map(t => { const n = (t.notes || []).length; return '<button class="row" data-a="table" data-id="' + esc(t.id) + '"><div class="who">' + avatar({ nom: t.titre || 'T', photo: t.photo }) + '<div><b>' + esc(t.titre || 'Sans titre') + '</b><small>' + fdate(t.date) + ' · ' + n + ' note' + (n > 1 ? 's' : '') + '</small></div></div><span>›</span></button>' }).join('')
+    + (ts.length ? ts.map(t => { const n = (t.notes || []).length + (t.snotes || []).length; return '<button class="row" data-a="table" data-id="' + esc(t.id) + '"><div class="who">' + avatar({ nom: t.titre || 'T', photo: t.photo }) + '<div><b>' + esc(t.titre || 'Sans titre') + '</b><small>' + fdate(t.date) + ' · ' + n + ' note' + (n > 1 ? 's' : '') + '</small></div></div><span>›</span></button>' }).join('')
       : '<p class="mut">Aucune feuille pour l’instant. Ajoute une photo de feuille de table ou une capture d’écran de la table avec « + Feuille de table ».</p>');
   }
   if (v.t === 'table') {
