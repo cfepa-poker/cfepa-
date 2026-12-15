@@ -75,6 +75,8 @@ label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px}
 .sni .btn{padding:8px 12px;flex:none}
 .rt tr.bst td:not(.pc),.rt tr.bst .fade{opacity:.45}
 .pcw{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.spw{display:flex;align-items:center;gap:8px}
+.av.sav{width:38px;height:38px}
 .rt tr.bst td b{text-decoration:line-through}
 .bb{display:block;margin:6px auto 0;font-size:12px;padding:4px 8px;border-radius:6px;border:1px solid var(--bd);background:var(--card);color:var(--tx);opacity:1}
 .link.pl{color:var(--tx);text-decoration:underline;padding:0;text-align:left}
@@ -618,7 +620,7 @@ function seatsHtml(t) {
         + ns.map(o => '<div class="sno"><div><small class="mut">' + fdate(o.x.t) + '</small><br>' + esc(o.x.txt) + '</div><button class="link" data-a="delsnote" data-k="' + o.k + '" aria-label="Supprimer la note">✕</button></div>').join('')
         + '<div class="sni"><input data-sn="' + esc(r.n) + '" value="' + esc(sdraft[t.id + '|' + r.n] || '') + '" placeholder="Note sur ce joueur…" autocomplete="off" aria-label="Note siège ' + esc(r.n) + '"><button class="btn sec" data-a="addsnote" data-s="' + esc(r.n) + '">Ajouter</button></div></td></tr>';
       const bu = (t.busts || []).map(String).includes(String(r.n));
-      return '<tr' + (bu ? ' class="bst"' : '') + '><td>' + esc(r.n || '–') + (bu ? '<br><small>Bust</small>' : '') + '</td><td class="pc"><div class="pcw"><div class="fade">' + (p ?'<button class="link pl" data-a="player" data-id="' + esc(p.id) + '"><b>' + esc(p.nom) + '</b></button><br><small>' + esc((tt ? tt.nom + ' · ' : '') + (p.style || 'Inconnu')) + '</small>' : '<b>Inconnu</b><br><small>' + esc(r.txt + (r.eq ? ' · ' + r.eq : '')) + '</small>') + '</div><button class="bb" style="margin:0;flex:none" data-a="bust" data-s="' + esc(r.n) + '">' + (bu ? '↩' : 'Bust') + '</button></div></td><td>' + (p ? pips(p.danger) : '') + '</td></tr>' + notesRow;
+      return '<tr' + (bu ? ' class="bst"' : '') + '><td>' + esc(r.n || '–') + (bu ? '<br><small>Bust</small>' : '') + '</td><td class="pc"><div class="pcw"><div class="fade">' + (p ? (isImg(p.photo) ? '<div class="spw"><button class="link" style="padding:0" data-a="player" data-id="' + esc(p.id) + '"><img class="av sav" alt="Photo de ' + esc(p.nom) + '" src="' + esc(p.photo) + '"></button><div>' : '<div><div>') + '<button class="link pl" data-a="player" data-id="' + esc(p.id) + '"><b>' + esc(p.nom) + '</b></button><br><small>' + esc((tt ? tt.nom + ' · ' : '') + (p.style || 'Inconnu')) + '</small></div></div>' : '<b>Inconnu</b><br><small>' + esc(r.txt + (r.eq ? ' · ' + r.eq : '')) + '</small>') + '</div><button class="bb" style="margin:0;flex:none" data-a="bust" data-s="' + esc(r.n) + '">' + (bu ? '↩' : 'Bust') + '</button></div></td><td>' + (p ? pips(p.danger) : '') + '</td></tr>' + notesRow;
     }).join('') + '</tbody></table></div>' + btn;
 }
 
